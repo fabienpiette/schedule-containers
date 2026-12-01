@@ -1108,9 +1108,20 @@ func TestMigrateBackfillsBlankDisplayName(t *testing.T) {
 	}
 	blank, _ := s.CreateSchedule(ctx, &models.Schedule{ContainerName: "web", StartCron: "0 8 * * *", StopCron: "0 18 * * *"})
 	named, _ := s.CreateSchedule(ctx, &models.Schedule{ContainerName: "db", DisplayName: "Database", StartCron: "0 8 * * *", StopCron: "0 18 * * *"})
-	// Simulate a pre-fix database: blank name written directly, schema at v6.
+	// Simulate a pre-fix database: blank names written directly, schema at v6.
+	// Includes whitespace SQLite's TRIM doesn't strip, which the write path
+	// (strings.TrimSpace) already treats as blank.
 	if _, err := s.db.Exec(`UPDATE schedules SET display_name = '' WHERE id = ?`, blank.ID); err != nil {
 		t.Fatal(err)
+	}
+	odd := map[string]string{"tab": "\t", "newline": " \n ", "nbsp": "\u00a0"}
+	oddIDs := map[string]string{}
+	for container, name := range odd {
+		sc, _ := s.CreateSchedule(ctx, &models.Schedule{ContainerName: container, StartCron: "0 8 * * *", StopCron: "0 18 * * *"})
+		if _, err := s.db.Exec(`UPDATE schedules SET display_name = ? WHERE id = ?`, name, sc.ID); err != nil {
+			t.Fatal(err)
+		}
+		oddIDs[container] = sc.ID
 	}
 	if _, err := s.db.Exec(`DELETE FROM schema_version`); err != nil {
 		t.Fatal(err)
@@ -1127,6 +1138,11 @@ func TestMigrateBackfillsBlankDisplayName(t *testing.T) {
 	defer s.Close()
 	if got, _ := s.GetSchedule(ctx, blank.ID); got.DisplayName != "web" {
 		t.Errorf("blank row DisplayName = %q, want web", got.DisplayName)
+	}
+	for container, id := range oddIDs {
+		if got, _ := s.GetSchedule(ctx, id); got.DisplayName != container {
+			t.Errorf("%s row DisplayName = %q, want %q", container, got.DisplayName, container)
+		}
 	}
 	if got, _ := s.GetSchedule(ctx, named.ID); got.DisplayName != "Database" {
 		t.Errorf("named row DisplayName = %q, want Database", got.DisplayName)

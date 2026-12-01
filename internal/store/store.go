@@ -182,9 +182,12 @@ func (s *Store) migrate() error {
 	if version < 7 {
 		// Schedules created through the REST API before display names were
 		// defaulted in the store were saved blank; show their container name.
+		// The blank check runs in Go, not SQL: SQLite's TRIM strips only
+		// spaces, and the backfill must agree with defaultDisplayName.
+		if err := s.backfillBlankDisplayNames(); err != nil {
+			return err
+		}
 		_, err = s.db.Exec(`
-			UPDATE schedules SET display_name = container_name
-				WHERE display_name IS NULL OR TRIM(display_name) = '';
 			UPDATE schema_version SET version = 7;
 			INSERT OR IGNORE INTO schema_version (version) VALUES (7);
 		`)
@@ -198,12 +201,54 @@ func (s *Store) migrate() error {
 
 // --- Schedule CRUD ---
 
+// isBlankDisplayName is the one definition of "no display name", shared by
+// the write paths and the v7 backfill.
+func isBlankDisplayName(name string) bool {
+	return strings.TrimSpace(name) == ""
+}
+
 // defaultDisplayName gives a schedule without a display name its container
 // name, so every write path (API, form, CLI, import, tags) agrees.
 func defaultDisplayName(schedule *models.Schedule) {
-	if strings.TrimSpace(schedule.DisplayName) == "" {
+	if isBlankDisplayName(schedule.DisplayName) {
 		schedule.DisplayName = schedule.ContainerName
 	}
+}
+
+// backfillBlankDisplayNames sets display_name to container_name on every
+// schedule whose display name is blank. It is idempotent, so an interrupted
+// migration can simply run it again.
+func (s *Store) backfillBlankDisplayNames() error {
+	rows, err := s.db.Query(`SELECT id, COALESCE(display_name, '') FROM schedules`)
+	if err != nil {
+		return fmt.Errorf("backfill display names: %w", err)
+	}
+	var blank []string
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			rows.Close()
+			return fmt.Errorf("backfill display names: %w", err)
+		}
+		if isBlankDisplayName(name) {
+			blank = append(blank, id)
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("backfill display names: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("backfill display names: %w", err)
+	}
+	for _, id := range blank {
+		if _, err := s.db.Exec(`UPDATE schedules SET display_name = container_name WHERE id = ?`, id); err != nil {
+			return fmt.Errorf("backfill display name %s: %w", id, err)
+		}
+	}
+	if len(blank) > 0 {
+		slog.Info("store: backfilled blank schedule display names", "count", len(blank))
+	}
+	return nil
 }
 
 func (s *Store) CreateSchedule(ctx context.Context, schedule *models.Schedule) (*models.Schedule, error) {
