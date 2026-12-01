@@ -255,7 +255,17 @@ func (s *Store) ToggleSchedule(ctx context.Context, id string) (*models.Schedule
 	if err != nil {
 		return nil, err
 	}
-	sched.Enabled = !sched.Enabled
+	return s.SetScheduleEnabled(ctx, id, !sched.Enabled)
+}
+
+// SetScheduleEnabled sets a schedule's enabled flag to the given value.
+// It is idempotent: setting the current value is not an error.
+func (s *Store) SetScheduleEnabled(ctx context.Context, id string, enabled bool) (*models.Schedule, error) {
+	sched, err := s.GetSchedule(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	sched.Enabled = enabled
 	return s.UpdateSchedule(ctx, sched)
 }
 
@@ -499,7 +509,17 @@ func (s *Store) ToggleStack(ctx context.Context, id string) (*models.Stack, erro
 	if err != nil {
 		return nil, err
 	}
-	stack.Enabled = !stack.Enabled
+	return s.SetStackEnabled(ctx, id, !stack.Enabled)
+}
+
+// SetStackEnabled sets a stack's enabled flag to the given value.
+// It is idempotent: setting the current value is not an error.
+func (s *Store) SetStackEnabled(ctx context.Context, id string, enabled bool) (*models.Stack, error) {
+	stack, err := s.GetStack(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	stack.Enabled = enabled
 	return s.UpdateStack(ctx, stack)
 }
 
