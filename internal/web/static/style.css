@@ -484,6 +484,10 @@ small { color: var(--text-secondary); }
     .stat-cards { grid-template-columns: 1fr 1fr; }
     .data-table { font-size: 0.85rem; }
     .data-table th:nth-child(n+4), .data-table td:nth-child(n+4) { display: none; }
+    /* Schedule tables have a leading checkbox column (hidden for readers but
+       still counted by nth-child), so keep their 4th cell: Trigger / On-Demand. */
+    #schedule-table th:nth-child(4), #schedule-table td:nth-child(4),
+    #stack-table th:nth-child(4), #stack-table td:nth-child(4) { display: table-cell; }
 }
 
 @media (max-width: 480px) {

@@ -730,8 +730,11 @@ function setupBulk(barId, tableId, searchId) {
         update();
     });
     if (search) search.addEventListener('input', update);
-    tbody.addEventListener('htmx:afterSwap', function(e){
-        if (e.detail.target === tbody) clear();
+    // A tbody refresh (bulk action, create, delete) resets the selection; any
+    // other swap, such as a per-row toggle replacing a checked row, only
+    // recounts. Listen on body: an outerHTML row swap fires on a detached node.
+    document.body.addEventListener('htmx:afterSettle', function(e){
+        if (e.detail.target === tbody) clear(); else update();
     });
     bar.addEventListener('click', function(e){
         var btn = e.target.closest('[data-bulk]');
