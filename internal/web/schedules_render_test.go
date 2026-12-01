@@ -20,6 +20,7 @@ func TestSchedulesContentRenders(t *testing.T) {
 	))
 
 	data := SchedulesData{
+		PageBase:       PageBase{CurrentUser: &models.User{Role: models.RoleAdmin}},
 		Title:          "Schedules",
 		RunningCount:   6,
 		StoppedCount:   3,
@@ -58,6 +59,12 @@ func TestSchedulesContentRenders(t *testing.T) {
 		`id="panel-containers"`,
 		`id="panel-stacks"`,
 		"stat-strip",
+		`class="row-select" value="s1"`,
+		`class="row-select" value="k1"`,
+		`id="bulk-bar-containers"`,
+		`id="bulk-bar-stacks"`,
+		`data-bulk="delete"`,
+		"/bulk-",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("rendered content missing %q", want)
@@ -92,5 +99,61 @@ func TestPresetTbodyRenders(t *testing.T) {
 	// Embedded (non-Custom) presets must not be deletable.
 	if strings.Contains(out, "Delete preset 'Hourly'") {
 		t.Errorf("embedded preset should not have a delete button")
+	}
+}
+
+// renderSchedulesAs renders the schedules page content for a user with the
+// given role (nil role = no user).
+func renderSchedulesAs(t *testing.T, role *models.Role) string {
+	t.Helper()
+	tmpl := template.Must(template.New("").Funcs(templateFuncs).ParseFS(embeddedFS,
+		"templates/layout.html", "templates/partials.html", "templates/schedules.html",
+	))
+	data := SchedulesData{
+		Mode:      "container",
+		Schedules: []ScheduleView{{ID: "s1", DisplayName: "gitea", StartCron: "0 8 * * *", StopCron: "0 18 * * *"}},
+	}
+	if role != nil {
+		data.PageBase.CurrentUser = &models.User{Role: *role}
+	}
+	var buf bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&buf, "content", data); err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	return buf.String()
+}
+
+func TestSchedulesBulkBarWriter(t *testing.T) {
+	role := models.RoleWriter
+	out := renderSchedulesAs(t, &role)
+	if !strings.Contains(out, `data-bulk="disable"`) {
+		t.Error("writer should see bulk Disable")
+	}
+	if strings.Contains(out, `data-bulk="delete"`) {
+		t.Error("writer must not see bulk Delete")
+	}
+}
+
+func TestSchedulesBulkBarReader(t *testing.T) {
+	role := models.RoleReader
+	for name, out := range map[string]string{
+		"reader":  renderSchedulesAs(t, &role),
+		"no user": renderSchedulesAs(t, nil),
+	} {
+		if strings.Contains(out, "bulk-bar-") {
+			t.Errorf("%s: bulk bar rendered", name)
+		}
+		if strings.Contains(out, "selectable") {
+			t.Errorf("%s: table marked selectable", name)
+		}
+	}
+}
+
+func TestAtLeastNilUser(t *testing.T) {
+	if atLeast(nil, "reader") {
+		t.Error("atLeast(nil, reader) = true, want false")
+	}
+	if !atLeast(&models.User{Role: models.RoleAdmin}, "writer") {
+		t.Error("admin should be at least writer")
 	}
 }

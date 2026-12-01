@@ -215,9 +215,19 @@
 
 <div class="tab-panel" id="panel-containers" role="tabpanel">
     <input type="text" id="schedule-search" class="table-search" placeholder="Search containers&hellip;">
-    <table class="data-table" id="schedule-table">
+    {{if atLeast .CurrentUser "writer"}}
+    <div class="bulk-bar" id="bulk-bar-containers" data-endpoint="/api/schedules/bulk-" data-tbody="schedule-tbody" data-noun="schedule" data-title="Delete Schedules" hidden>
+        <span class="bulk-count">0 selected</span>
+        <button type="button" class="btn-ghost btn-sm" data-bulk="enable">Enable</button>
+        <button type="button" class="btn-ghost btn-sm" data-bulk="disable">Disable</button>
+        {{if atLeast .CurrentUser "admin"}}<button type="button" class="btn-danger btn-sm" data-bulk="delete">Delete</button>{{end}}
+        <button type="button" class="btn-ghost btn-sm bulk-clear" data-bulk-clear>Clear</button>
+    </div>
+    {{end}}
+    <table class="data-table{{if atLeast .CurrentUser "writer"}} selectable{{end}}" id="schedule-table">
         <thead>
             <tr>
+                <th class="col-select"><input type="checkbox" class="select-all" aria-label="Select all visible"></th>
                 <th data-sort="container">Container</th>
                 <th data-sort="schedule">Schedule</th>
                 <th data-sort="trigger">Trigger</th>
@@ -233,9 +243,19 @@
 
 <div class="tab-panel" id="panel-stacks" role="tabpanel" hidden>
     <input type="text" id="stack-search" class="table-search" placeholder="Search stacks&hellip;">
-    <table class="data-table" id="stack-table">
+    {{if atLeast .CurrentUser "writer"}}
+    <div class="bulk-bar" id="bulk-bar-stacks" data-endpoint="/api/stacks/bulk-" data-tbody="stack-tbody" data-noun="stack schedule" data-title="Delete Stack Schedules" hidden>
+        <span class="bulk-count">0 selected</span>
+        <button type="button" class="btn-ghost btn-sm" data-bulk="enable">Enable</button>
+        <button type="button" class="btn-ghost btn-sm" data-bulk="disable">Disable</button>
+        {{if atLeast .CurrentUser "admin"}}<button type="button" class="btn-danger btn-sm" data-bulk="delete">Delete</button>{{end}}
+        <button type="button" class="btn-ghost btn-sm bulk-clear" data-bulk-clear>Clear</button>
+    </div>
+    {{end}}
+    <table class="data-table{{if atLeast .CurrentUser "writer"}} selectable{{end}}" id="stack-table">
         <thead>
             <tr>
+                <th class="col-select"><input type="checkbox" class="select-all" aria-label="Select all visible"></th>
                 <th data-sort="name">Project</th>
                 <th data-sort="schedule">Schedule</th>
                 <th data-sort="ondemand">On-Demand</th>
@@ -650,5 +670,85 @@ document.getElementById('stack-form').addEventListener('submit', function(e) {
 });
 setupTable('schedule-table','schedule-search');
 setupTable('stack-table','stack-search');
+
+// Multi-select bulk actions. Only rows visible under the search filter count
+// as selected, so a hidden row can never be sent. Selection resets whenever
+// the table body is refreshed.
+function setupBulk(barId, tableId, searchId) {
+    var bar = document.getElementById(barId);
+    if (!bar) return; // readers get no bar
+    var table = document.getElementById(tableId);
+    var tbody = document.getElementById(bar.dataset.tbody);
+    var all = table.querySelector('.select-all');
+    var search = document.getElementById(searchId);
+    var noun = bar.dataset.noun;
+
+    function boxes() { return Array.from(tbody.querySelectorAll('.row-select')); }
+    function visible(cb) { return cb.closest('tr').style.display !== 'none'; }
+    function selected() { return boxes().filter(function(cb){ return cb.checked && visible(cb); }); }
+    function plural(n) { return n + ' ' + noun + (n === 1 ? '' : 's'); }
+    function update() {
+        var n = selected().length;
+        var vis = boxes().filter(visible);
+        bar.hidden = n === 0;
+        bar.querySelector('.bulk-count').textContent = n + ' selected';
+        all.checked = vis.length > 0 && vis.every(function(cb){ return cb.checked; });
+        all.indeterminate = n > 0 && !all.checked;
+    }
+    function clear() {
+        boxes().forEach(function(cb){ cb.checked = false; });
+        update();
+    }
+    function run(action) {
+        var ids = selected().map(function(cb){ return cb.value; });
+        if (!ids.length) return;
+        var verb = {enable: 'Enabled', disable: 'Disabled', 'delete': 'Deleted'}[action];
+        fetch(bar.dataset.endpoint + action, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ids: ids})
+        }).then(function(r){
+            if (!r.ok) return r.text().then(function(t){ throw new Error(t.trim() || ('Request failed (' + r.status + ')')); });
+            return r.json();
+        }).then(function(res){
+            var ok = res.succeeded.length, bad = res.failed.length;
+            showToast(bad ? verb + ' ' + ok + ', ' + bad + ' failed' : verb + ' ' + plural(ok), bad ? 'error' : 'success');
+        }).catch(function(err){
+            showToast(err.message, 'error');
+        }).finally(function(){
+            clear();
+            htmx.trigger(tbody, 'refreshList');
+        });
+    }
+
+    tbody.addEventListener('change', function(e){
+        if (e.target.classList.contains('row-select')) update();
+    });
+    all.addEventListener('change', function(){
+        var on = all.checked;
+        boxes().forEach(function(cb){ if (visible(cb)) cb.checked = on; });
+        update();
+    });
+    if (search) search.addEventListener('input', update);
+    tbody.addEventListener('htmx:afterSwap', function(e){
+        if (e.detail.target === tbody) clear();
+    });
+    bar.addEventListener('click', function(e){
+        var btn = e.target.closest('[data-bulk]');
+        if (btn) {
+            var action = btn.dataset.bulk;
+            if (action === 'delete') {
+                showConfirm(bar.dataset.title, 'Delete ' + plural(selected().length) + '?', function(){ run(action); });
+            } else {
+                run(action);
+            }
+            return;
+        }
+        if (e.target.closest('[data-bulk-clear]')) clear();
+    });
+    update();
+}
+setupBulk('bulk-bar-containers', 'schedule-table', 'schedule-search');
+setupBulk('bulk-bar-stacks', 'stack-table', 'stack-search');
 </script>
 {{end}}
