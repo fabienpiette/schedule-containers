@@ -104,6 +104,12 @@ curl -X POST http://localhost:8080/api/log-rules \
   -H "Content-Type: application/json" \
   -d '{"container_name":"my-app","pattern":"OutOfMemoryError","match_type":"regex","enabled":true}'
 
+# Bulk enable/disable (writer) or delete (admin); same routes exist under /api/stacks
+curl -X POST http://localhost:8080/api/schedules/bulk-delete \
+  -H "Content-Type: application/json" \
+  -d '{"ids":["<id1>","<id2>"]}'
+# → {"succeeded":["<id1>"],"failed":[{"id":"<id2>","error":"not found"}]}
+
 curl http://localhost:8080/api/containers/my-app/health
 curl http://localhost:8080/api/schedules/{id}/wake-url
 ```
