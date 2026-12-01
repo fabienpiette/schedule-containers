@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -178,16 +179,39 @@ func (s *Store) migrate() error {
 		}
 	}
 
+	if version < 7 {
+		// Schedules created through the REST API before display names were
+		// defaulted in the store were saved blank; show their container name.
+		_, err = s.db.Exec(`
+			UPDATE schedules SET display_name = container_name
+				WHERE display_name IS NULL OR TRIM(display_name) = '';
+			UPDATE schema_version SET version = 7;
+			INSERT OR IGNORE INTO schema_version (version) VALUES (7);
+		`)
+		if err != nil {
+			return err
+		}
+	}
+
 	return nil
 }
 
 // --- Schedule CRUD ---
+
+// defaultDisplayName gives a schedule without a display name its container
+// name, so every write path (API, form, CLI, import, tags) agrees.
+func defaultDisplayName(schedule *models.Schedule) {
+	if strings.TrimSpace(schedule.DisplayName) == "" {
+		schedule.DisplayName = schedule.ContainerName
+	}
+}
 
 func (s *Store) CreateSchedule(ctx context.Context, schedule *models.Schedule) (*models.Schedule, error) {
 	now := time.Now().UTC()
 	schedule.ID = uuid.New().String()
 	schedule.CreatedAt = now
 	schedule.UpdatedAt = now
+	defaultDisplayName(schedule)
 	slog.Info("store: creating schedule", "id", schedule.ID, "container", schedule.ContainerName, "stack_name", schedule.StackName, "tag_id", schedule.TagID, "start_cron", schedule.StartCron, "stop_cron", schedule.StopCron, "on_demand_enabled", schedule.OnDemandEnabled)
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO schedules (id, container_name, display_name, stack_name, start_cron, stop_cron, enabled, on_demand_enabled, on_demand_url, idle_timeout_sec, startup_delay_sec, tag_id, created_at, updated_at)
@@ -231,6 +255,7 @@ func (s *Store) ListSchedules(ctx context.Context) ([]models.Schedule, error) {
 
 func (s *Store) UpdateSchedule(ctx context.Context, schedule *models.Schedule) (*models.Schedule, error) {
 	schedule.UpdatedAt = time.Now().UTC()
+	defaultDisplayName(schedule)
 	_, err := s.db.ExecContext(ctx, `
 		UPDATE schedules SET container_name=?, display_name=?, stack_name=?, start_cron=?, stop_cron=?, enabled=?, on_demand_enabled=?, on_demand_url=?, idle_timeout_sec=?, startup_delay_sec=?, tag_id=?, updated_at=?
 		WHERE id=?`,

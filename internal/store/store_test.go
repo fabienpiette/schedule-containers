@@ -1057,3 +1057,78 @@ func TestSetStackEnabled(t *testing.T) {
 		t.Error("expected error for unknown id")
 	}
 }
+
+// A schedule with no display name shows its container name, whichever path
+// created it (REST API, web form, CLI, YAML import, tag apply).
+func TestCreateScheduleDefaultsDisplayName(t *testing.T) {
+	s := tempDB(t)
+	ctx := context.Background()
+	created, err := s.CreateSchedule(ctx, &models.Schedule{ContainerName: "web", StartCron: "0 8 * * *", StopCron: "0 18 * * *"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.DisplayName != "web" {
+		t.Errorf("returned DisplayName = %q, want web", created.DisplayName)
+	}
+	stored, _ := s.GetSchedule(ctx, created.ID)
+	if stored.DisplayName != "web" {
+		t.Errorf("stored DisplayName = %q, want web", stored.DisplayName)
+	}
+}
+
+func TestUpdateScheduleDefaultsDisplayName(t *testing.T) {
+	s := tempDB(t)
+	ctx := context.Background()
+	created, _ := s.CreateSchedule(ctx, &models.Schedule{ContainerName: "web", DisplayName: "Website", StartCron: "0 8 * * *", StopCron: "0 18 * * *"})
+
+	created.DisplayName = ""
+	if _, err := s.UpdateSchedule(ctx, created); err != nil {
+		t.Fatal(err)
+	}
+	stored, _ := s.GetSchedule(ctx, created.ID)
+	if stored.DisplayName != "web" {
+		t.Errorf("stored DisplayName = %q, want web", stored.DisplayName)
+	}
+}
+
+// Rows saved blank before the fix get their container name when the
+// database is opened (migration v7). Named rows are left alone.
+func TestMigrateBackfillsBlankDisplayName(t *testing.T) {
+	f, err := os.CreateTemp("", "schedule-containers-test-*.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Remove(f.Name()) })
+	f.Close()
+	ctx := context.Background()
+
+	s, err := Open(f.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	blank, _ := s.CreateSchedule(ctx, &models.Schedule{ContainerName: "web", StartCron: "0 8 * * *", StopCron: "0 18 * * *"})
+	named, _ := s.CreateSchedule(ctx, &models.Schedule{ContainerName: "db", DisplayName: "Database", StartCron: "0 8 * * *", StopCron: "0 18 * * *"})
+	// Simulate a pre-fix database: blank name written directly, schema at v6.
+	if _, err := s.db.Exec(`UPDATE schedules SET display_name = '' WHERE id = ?`, blank.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`DELETE FROM schema_version`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO schema_version (version) VALUES (6)`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	s, err = Open(f.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if got, _ := s.GetSchedule(ctx, blank.ID); got.DisplayName != "web" {
+		t.Errorf("blank row DisplayName = %q, want web", got.DisplayName)
+	}
+	if got, _ := s.GetSchedule(ctx, named.ID); got.DisplayName != "Database" {
+		t.Errorf("named row DisplayName = %q, want Database", got.DisplayName)
+	}
+}
