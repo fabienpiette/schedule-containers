@@ -1162,6 +1162,21 @@ func (s *Server) apiToggleStack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The per-row button swaps the row's outerHTML, so HTMX gets the row back.
+	if wantsHTML(r) {
+		count := 0
+		containers, _ := s.docker.ListContainers(r.Context())
+		for _, c := range containers {
+			if c.StackName == toggled.Name {
+				count++
+			}
+		}
+		w.Header().Set("Content-Type", "text/html")
+		w.Header().Set("X-Toast-Message", "Stack%20toggled")
+		s.renderPartial(w, "stack-row", StackView{Stack: *toggled, ContainerCount: count})
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(toggled)
 }

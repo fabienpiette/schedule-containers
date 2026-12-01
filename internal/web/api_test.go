@@ -1042,3 +1042,57 @@ func TestAPIDeleteLogRule_CallsRemoveRule(t *testing.T) {
 		t.Fatalf("expected RemoveRule called once with %s, got %+v", created.ID, spy.removed)
 	}
 }
+
+// The Stacks tab's per-row Enable/Disable button posts with HTMX and swaps
+// the row's outerHTML, so an HTMX toggle must answer with the stack-row
+// partial, not JSON.
+func TestAPIToggleStack_HTMLReturnsRow(t *testing.T) {
+	srv, _, _ := setupTestServerWithOnDemand(t)
+	created, _ := srv.store.CreateStack(context.Background(), &models.Stack{
+		Name: "media", StartCron: "0 8 * * *", StopCron: "0 18 * * *", Enabled: true,
+	})
+
+	r := chi.NewRouter()
+	r.Post("/api/stacks/{id}/toggle", srv.apiToggleStack)
+	req := httptest.NewRequest(http.MethodPost, "/api/stacks/"+created.ID+"/toggle", nil)
+	req.Header.Set("HX-Request", "true")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d", w.Code)
+	}
+	if ct := w.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/html") {
+		t.Errorf("Content-Type = %q, want text/html", ct)
+	}
+	body := w.Body.String()
+	for _, want := range []string{`id="stack-` + created.ID + `"`, "status-off", `class="row-select"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("row HTML missing %q; body: %s", want, body)
+		}
+	}
+	if w.Header().Get("X-Toast-Message") == "" {
+		t.Error("missing X-Toast-Message header")
+	}
+}
+
+func TestAPIToggleStack_JSONUnchanged(t *testing.T) {
+	srv, _, _ := setupTestServerWithOnDemand(t)
+	created, _ := srv.store.CreateStack(context.Background(), &models.Stack{
+		Name: "media", StartCron: "0 8 * * *", StopCron: "0 18 * * *", Enabled: true,
+	})
+
+	r := chi.NewRouter()
+	r.Post("/api/stacks/{id}/toggle", srv.apiToggleStack)
+	req := httptest.NewRequest(http.MethodPost, "/api/stacks/"+created.ID+"/toggle", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	var got models.Stack
+	if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
+		t.Fatalf("decode JSON: %v", err)
+	}
+	if got.ID != created.ID || got.Enabled {
+		t.Errorf("got %+v, want id %s disabled", got, created.ID)
+	}
+}
