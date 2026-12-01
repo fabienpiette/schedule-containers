@@ -1,5 +1,6 @@
 {{define "schedule-row"}}
 <tr class="data-row" id="schedule-{{.ID}}">
+    <td class="col-select"><input type="checkbox" class="row-select" value="{{.ID}}" aria-label="Select {{.DisplayName}}"></td>
     <td class="cell-name">
         {{.DisplayName}}
         {{if .StackScheduleName}}<span class="badge badge-info" title="Managed by stack schedule">stack: {{.StackScheduleName}}</span>{{end}}
@@ -73,7 +74,7 @@
 {{range .Schedules}}
 {{template "schedule-row" .}}
 {{else}}
-<tr><td colspan="5" class="empty-cell">No container schedules yet.</td></tr>
+<tr><td colspan="6" class="empty-cell">No container schedules yet.</td></tr>
 {{end}}
 {{end}}
 
@@ -147,6 +148,7 @@
 
 {{define "stack-row"}}
 <tr class="data-row" id="stack-{{.ID}}">
+    <td class="col-select"><input type="checkbox" class="row-select" value="{{.ID}}" aria-label="Select {{.Name}}"></td>
     <td class="cell-name">
         {{.Name}}
         {{if .DisplayName}}<span class="cell-subtle">{{.DisplayName}}</span>{{end}}
@@ -183,7 +185,7 @@
 {{range .Stacks}}
 {{template "stack-row" .}}
 {{else}}
-<tr><td colspan="6" class="empty-cell">No stack schedules yet.</td></tr>
+<tr><td colspan="7" class="empty-cell">No stack schedules yet.</td></tr>
 {{end}}
 {{end}}
 

@@ -75,3 +75,9 @@ func (s *Server) denyAccess(w http.ResponseWriter, r *http.Request, status int) 
 		http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
 	}
 }
+
+// atLeast reports whether u has at least the given role. Templates use it to
+// hide actions the server would refuse anyway; a nil user has no role.
+func atLeast(u *models.User, role string) bool {
+	return u != nil && u.Role.AtLeast(models.Role(role))
+}

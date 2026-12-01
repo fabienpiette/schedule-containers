@@ -10,6 +10,7 @@ import (
 // templateFuncs are helpers exposed to page templates and partials.
 var templateFuncs = template.FuncMap{
 	"humanCron": humanizeCron,
+	"atLeast":   atLeast,
 }
 
 // humanizeCron turns a standard 5-field cron expression into a short,

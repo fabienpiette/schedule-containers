@@ -254,21 +254,12 @@ func (s *Server) apiUpdateSchedule(w http.ResponseWriter, r *http.Request) {
 func (s *Server) apiDeleteSchedule(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 
-	schedule, err := s.store.GetSchedule(r.Context(), id)
-	if err != nil {
+	if err := s.deleteScheduleByID(r.Context(), id); err != nil {
+		if !errors.Is(err, errNotFound) {
+			slog.Error("failed to delete schedule", "schedule_id", id, "error", err)
+		}
 		http.Error(w, "schedule not found", http.StatusNotFound)
 		return
-	}
-
-	if err := s.store.DeleteSchedule(r.Context(), id); err != nil {
-		http.Error(w, "schedule not found", http.StatusNotFound)
-		return
-	}
-
-	s.scheduler.RemoveSchedule(id)
-
-	if schedule.OnDemandEnabled {
-		s.ondemand.Unwatch(schedule.ContainerName)
 	}
 
 	s.respondNoContent(w, r, "Schedule%20deleted")
@@ -277,17 +268,16 @@ func (s *Server) apiDeleteSchedule(w http.ResponseWriter, r *http.Request) {
 func (s *Server) apiToggleSchedule(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 
-	toggled, err := s.store.ToggleSchedule(r.Context(), id)
+	current, err := s.store.GetSchedule(r.Context(), id)
 	if err != nil {
 		http.Error(w, "schedule not found", http.StatusNotFound)
 		return
 	}
-
-	s.scheduler.RemoveSchedule(id)
-	if toggled.Enabled {
-		if err := s.scheduler.AddSchedule(toggled); err != nil {
-			slog.Warn("failed to re-add schedule to cron runner", "error", err)
-		}
+	toggled, err := s.setScheduleEnabled(r.Context(), id, !current.Enabled)
+	if err != nil {
+		slog.Error("failed to toggle schedule", "schedule_id", id, "error", err)
+		http.Error(w, "schedule not found", http.StatusNotFound)
+		return
 	}
 
 	if wantsHTML(r) {
@@ -1146,15 +1136,11 @@ func (s *Server) apiUpdateStack(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) apiDeleteStack(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	if _, err := s.store.GetStack(r.Context(), id); err != nil {
-		http.Error(w, "stack not found", http.StatusNotFound)
-		return
-	}
-
-	s.scheduler.RemoveStack(id)
-	s.stackOndemand.RemoveStack(id)
-
-	if err := s.store.DeleteStack(r.Context(), id); err != nil {
+	if err := s.deleteStackByID(r.Context(), id); err != nil {
+		if errors.Is(err, errNotFound) {
+			http.Error(w, "stack not found", http.StatusNotFound)
+			return
+		}
 		slog.Error("failed to delete stack", "error", err)
 		http.Error(w, "failed to delete stack", http.StatusInternalServerError)
 		return
@@ -1164,22 +1150,16 @@ func (s *Server) apiDeleteStack(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) apiToggleStack(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	toggled, err := s.store.ToggleStack(r.Context(), id)
+	current, err := s.store.GetStack(r.Context(), id)
 	if err != nil {
 		http.Error(w, "stack not found", http.StatusNotFound)
 		return
 	}
-
-	s.stackOndemand.RemoveStack(id)
-	if toggled.Enabled {
-		if err := s.scheduler.AddStack(toggled); err != nil {
-			slog.Warn("failed to re-register stack cron on toggle", "stack", toggled.Name, "error", err)
-		}
-		if toggled.OnDemandEnabled {
-			s.stackOndemand.AddStack(toggled)
-		}
-	} else {
-		s.scheduler.RemoveStack(id)
+	toggled, err := s.setStackEnabled(r.Context(), id, !current.Enabled)
+	if err != nil {
+		slog.Error("failed to toggle stack", "stack_id", id, "error", err)
+		http.Error(w, "stack not found", http.StatusNotFound)
+		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")

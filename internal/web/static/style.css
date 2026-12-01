@@ -484,6 +484,10 @@ small { color: var(--text-secondary); }
     .stat-cards { grid-template-columns: 1fr 1fr; }
     .data-table { font-size: 0.85rem; }
     .data-table th:nth-child(n+4), .data-table td:nth-child(n+4) { display: none; }
+    /* Schedule tables have a leading checkbox column (hidden for readers but
+       still counted by nth-child), so keep their 4th cell: Trigger / On-Demand. */
+    #schedule-table th:nth-child(4), #schedule-table td:nth-child(4),
+    #stack-table th:nth-child(4), #stack-table td:nth-child(4) { display: table-cell; }
 }
 
 @media (max-width: 480px) {
@@ -936,3 +940,23 @@ small { color: var(--text-secondary); }
 @media (hover: none) {
     .act-btn { opacity: 1; }
 }
+/* Multi-select bulk actions (schedules page). The checkbox column is always
+   rendered by the row partials but only shown on tables marked .selectable,
+   which the page sets for writers and admins. */
+.data-table .col-select { display: none; }
+.data-table.selectable .col-select { display: table-cell; width: 2rem; padding-right: 0; }
+.col-select input[type="checkbox"] { cursor: pointer; accent-color: var(--accent); }
+.bulk-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--bg-surface);
+}
+.bulk-bar[hidden] { display: none; }
+.bulk-count { font-weight: 600; margin-right: 0.5rem; color: var(--text-primary); }
+.bulk-bar .bulk-clear { margin-left: auto; }

@@ -18,10 +18,24 @@ import (
 	"github.com/fabienpiette/schedule-containers/internal/cronpresets"
 	"github.com/fabienpiette/schedule-containers/internal/docker"
 	"github.com/fabienpiette/schedule-containers/internal/models"
+	"github.com/fabienpiette/schedule-containers/internal/ondemand"
 	"github.com/fabienpiette/schedule-containers/internal/store"
 )
 
 func setupTestServer(t *testing.T) (*Server, *mockSchedulerService) {
+	t.Helper()
+	srv, mock, _ := newTestServer(t, nil)
+	return srv, mock
+}
+
+// setupTestServerWithOnDemand is setupTestServer with a recording spy wired
+// in as both the container and stack on-demand services.
+func setupTestServerWithOnDemand(t *testing.T) (*Server, *mockSchedulerService, *spyOnDemand) {
+	t.Helper()
+	return newTestServer(t, &spyOnDemand{})
+}
+
+func newTestServer(t *testing.T, spy *spyOnDemand) (*Server, *mockSchedulerService, *spyOnDemand) {
 	t.Helper()
 	f, err := os.CreateTemp("", "test-*.db")
 	if err != nil {
@@ -47,8 +61,13 @@ func setupTestServer(t *testing.T) (*Server, *mockSchedulerService) {
 	cfg := &config.Config{WebHost: "127.0.0.1", WebPort: 0}
 
 	dockerClient, _ := docker.NewClient("unix:///var/run/docker.sock")
-	srv := NewServer(cfg, db, dockerClient, mockSched, presetSvc, nil, nil, &spyLogWatch{})
-	return srv, mockSched
+	var odm OnDemandService
+	var sodm StackOnDemandService
+	if spy != nil {
+		odm, sodm = spy, spy
+	}
+	srv := NewServer(cfg, db, dockerClient, mockSched, presetSvc, odm, sodm, &spyLogWatch{})
+	return srv, mockSched, spy
 }
 
 // spyLogWatch is a thread-safe LogWatchService test double that records
@@ -84,6 +103,35 @@ type mockSchedulerService struct {
 	schedules map[string]*models.Schedule
 	added     []*models.Schedule
 	removed   []string
+	// stacksAdded/stacksRemoved record stack IDs passed to AddStack/RemoveStack.
+	stacksAdded   []string
+	stacksRemoved []string
+}
+
+// spyOnDemand is a test double for both OnDemandService and
+// StackOnDemandService that records which containers/stacks were
+// unwatched, added or removed.
+type spyOnDemand struct {
+	unwatched     []string
+	stacksAdded   []string
+	stacksRemoved []string
+}
+
+func (s *spyOnDemand) WakeContainer(ctx context.Context, containerName string) (*ondemand.WakeResult, error) {
+	return nil, nil
+}
+func (s *spyOnDemand) CheckHealth(ctx context.Context, containerName string) (*ondemand.HealthResult, error) {
+	return nil, nil
+}
+func (s *spyOnDemand) Watch(schedule *models.Schedule) {}
+func (s *spyOnDemand) Unwatch(containerName string)    { s.unwatched = append(s.unwatched, containerName) }
+func (s *spyOnDemand) AddStack(stack *models.Stack)    { s.stacksAdded = append(s.stacksAdded, stack.ID) }
+func (s *spyOnDemand) RemoveStack(stackID string)      { s.stacksRemoved = append(s.stacksRemoved, stackID) }
+func (s *spyOnDemand) WakeStack(ctx context.Context, stackName string) (*ondemand.WakeResult, error) {
+	return nil, nil
+}
+func (s *spyOnDemand) CheckStackHealth(ctx context.Context, stackName string) (*ondemand.HealthResult, error) {
+	return nil, nil
 }
 
 func (m *mockSchedulerService) AddSchedule(schedule *models.Schedule) error {
@@ -103,10 +151,13 @@ func (m *mockSchedulerService) ScheduleCount() int {
 }
 
 func (m *mockSchedulerService) AddStack(stack *models.Stack) error {
+	m.stacksAdded = append(m.stacksAdded, stack.ID)
 	return nil
 }
 
-func (m *mockSchedulerService) RemoveStack(stackID string) {}
+func (m *mockSchedulerService) RemoveStack(stackID string) {
+	m.stacksRemoved = append(m.stacksRemoved, stackID)
+}
 
 func (m *mockSchedulerService) UpdateStack(stack *models.Stack) error {
 	return nil

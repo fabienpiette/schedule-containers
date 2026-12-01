@@ -1011,3 +1011,49 @@ func TestLogRule_TouchAndDisable(t *testing.T) {
 		t.Fatalf("expected LastMatchedAt to persist across disable, got %v", got.LastMatchedAt)
 	}
 }
+
+func TestSetScheduleEnabled(t *testing.T) {
+	s := tempDB(t)
+	ctx := context.Background()
+	created, _ := s.CreateSchedule(ctx, &models.Schedule{ContainerName: "app1", DisplayName: "app1", StartCron: "0 8 * * *", StopCron: "0 18 * * *", Enabled: true})
+
+	for i := 0; i < 2; i++ { // second call checks idempotence
+		got, err := s.SetScheduleEnabled(ctx, created.ID, false)
+		if err != nil {
+			t.Fatalf("call %d: %v", i, err)
+		}
+		if got.Enabled {
+			t.Errorf("call %d: expected Enabled=false", i)
+		}
+	}
+	stored, _ := s.GetSchedule(ctx, created.ID)
+	if stored.Enabled {
+		t.Error("stored schedule still enabled")
+	}
+	if _, err := s.SetScheduleEnabled(ctx, "nope", true); err == nil {
+		t.Error("expected error for unknown id")
+	}
+}
+
+func TestSetStackEnabled(t *testing.T) {
+	s := tempDB(t)
+	ctx := context.Background()
+	created, _ := s.CreateStack(ctx, &models.Stack{Name: "proj", StartCron: "0 8 * * *", StopCron: "0 18 * * *", Enabled: true})
+
+	for i := 0; i < 2; i++ {
+		got, err := s.SetStackEnabled(ctx, created.ID, false)
+		if err != nil {
+			t.Fatalf("call %d: %v", i, err)
+		}
+		if got.Enabled {
+			t.Errorf("call %d: expected Enabled=false", i)
+		}
+	}
+	stored, _ := s.GetStack(ctx, created.ID)
+	if stored.Enabled {
+		t.Error("stored stack still enabled")
+	}
+	if _, err := s.SetStackEnabled(ctx, "nope", true); err == nil {
+		t.Error("expected error for unknown id")
+	}
+}
