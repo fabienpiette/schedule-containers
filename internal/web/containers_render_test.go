@@ -97,3 +97,29 @@ func TestContainerRowNoApplyWhenAllTagsUsed(t *testing.T) {
 		t.Error("apply form rendered with no tag left to assign")
 	}
 }
+
+// TestContainerRowRemoveTagTargetsRow: the remove-tag response is a single
+// container-row fragment, so the button must swap it into its own row. An
+// untargeted request (htmx.ajax with no target) swaps into <body> and wipes
+// the page (PR #6 review).
+func TestContainerRowRemoveTagTargetsRow(t *testing.T) {
+	tmpl := template.Must(template.New("").Funcs(templateFuncs).ParseFS(embeddedFS, "templates/partials.html"))
+	cv := ContainerView{Name: "app", Tags: []TagOption{{ID: "t1", Name: "weekday"}}}
+	var buf bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&buf, "container-row", cv); err != nil {
+		t.Fatalf("render container-row: %v", err)
+	}
+	out := buf.String()
+	for _, want := range []string{
+		`hx-delete="/api/tags/t1/containers/app"`,
+		`hx-target="closest tr"`,
+		`hx-swap="outerHTML"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("container-row missing %q\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "htmx.ajax(") {
+		t.Error("remove-tag must not use an untargeted htmx.ajax call")
+	}
+}
