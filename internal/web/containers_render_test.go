@@ -123,3 +123,26 @@ func TestContainerRowRemoveTagTargetsRow(t *testing.T) {
 		t.Error("remove-tag must not use an untargeted htmx.ajax call")
 	}
 }
+
+// TestTagFormExcludedFromTableSearch: the "Add tag…" dropdown lists tags the
+// container does NOT have, so setupTable must skip it when searching and
+// sorting, or every container matches every tag name (PR #6 review).
+func TestTagFormExcludedFromTableSearch(t *testing.T) {
+	tmpl := template.Must(template.New("").Funcs(templateFuncs).ParseFS(embeddedFS, "templates/partials.html"))
+	cv := ContainerView{Name: "app", AvailableTags: []TagOption{{ID: "t1", Name: "weekend"}}}
+	var buf bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&buf, "container-row", cv); err != nil {
+		t.Fatalf("render container-row: %v", err)
+	}
+	if !strings.Contains(buf.String(), `<form class="inline-form" data-search-ignore`) {
+		t.Errorf("tag form must carry data-search-ignore\n%s", buf.String())
+	}
+
+	layout, err := embeddedFS.ReadFile("templates/layout.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(layout), "[data-search-ignore]") {
+		t.Error("setupTable must strip [data-search-ignore] elements before matching")
+	}
+}

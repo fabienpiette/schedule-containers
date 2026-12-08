@@ -65,7 +65,7 @@
     <td class="muted">{{.StackName}}</td>
     <td><div class="tag-list">
         {{range .Tags}}<span class="badge badge-tag">{{.Name}}<button class="btn-remove-tag" hx-delete="/api/tags/{{.ID}}/containers/{{$.Name}}" hx-target="closest tr" hx-swap="outerHTML" title="Remove tag {{.Name}}">&times;</button></span>{{end}}
-        {{if .AvailableTags}}<form class="inline-form" onsubmit="assignTag(event, '{{.Name}}')">
+        {{if .AvailableTags}}<form class="inline-form" data-search-ignore onsubmit="assignTag(event, '{{.Name}}')">
             <select class="tag-select" data-container="{{.Name}}">
                 <option value="">{{if .Tags}}Add tag...{{else}}Select tag...{{end}}</option>
                 {{range .AvailableTags}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
