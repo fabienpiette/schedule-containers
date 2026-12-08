@@ -50,8 +50,8 @@ type ContainerView struct {
 	Status         string
 	StackName      string
 	StackScheduled bool
-	TagName        string
-	TagID          string
+	Tags           []TagOption // tags applied to this container, by name
+	AvailableTags  []TagOption // tags that can still be applied, by name
 }
 
 type PresetView struct {
@@ -81,7 +81,6 @@ type ContainersData struct {
 	PageBase
 	Title      string
 	Containers []ContainerView
-	Tags       []TagOption
 }
 
 type SchedulesData struct {
@@ -140,22 +139,6 @@ func buildStackNameSet(stacks []models.Stack) map[string]bool {
 	return set
 }
 
-func (s *Server) isStackScheduled(ctx context.Context, stackName string) bool {
-	if stackName == "" {
-		return false
-	}
-	stacks, err := s.store.ListStacks(ctx)
-	if err != nil {
-		return false
-	}
-	for _, st := range stacks {
-		if st.Name == stackName && st.Enabled {
-			return true
-		}
-	}
-	return false
-}
-
 func buildScheduleViews(schedules []models.Schedule, tagCache map[string]string, stackNameSet map[string]bool) []ScheduleView {
 	views := make([]ScheduleView, len(schedules))
 	for i, sched := range schedules {
@@ -183,18 +166,22 @@ func buildScheduleViews(schedules []models.Schedule, tagCache map[string]string,
 	return views
 }
 
-func buildContainerViews(containers []models.Container, schedules []models.Schedule, tagCache map[string]string, stackNameSet map[string]bool) []ContainerView {
-	schedByContainer := make(map[string]string)
-	tagIDByContainer := make(map[string]string)
+func buildContainerViews(containers []models.Container, schedules []models.Schedule, tags []models.Tag, stackNameSet map[string]bool) []ContainerView {
+	allTags := sortedTagOptions(tags)
+	// A container gets one tag-derived schedule per tag, so collect them all.
+	applied := make(map[string]map[string]bool)
 	for _, sched := range schedules {
-		if sched.TagID != nil {
-			schedByContainer[sched.ContainerName] = tagCache[*sched.TagID]
-			tagIDByContainer[sched.ContainerName] = *sched.TagID
+		if sched.TagID == nil {
+			continue
 		}
+		if applied[sched.ContainerName] == nil {
+			applied[sched.ContainerName] = make(map[string]bool)
+		}
+		applied[sched.ContainerName][*sched.TagID] = true
 	}
 	views := make([]ContainerView, len(containers))
 	for i, c := range containers {
-		views[i] = ContainerView{
+		cv := ContainerView{
 			ID:             c.ID,
 			Name:           c.Name,
 			Image:          c.Image,
@@ -202,38 +189,33 @@ func buildContainerViews(containers []models.Container, schedules []models.Sched
 			Status:         c.Status,
 			StackName:      c.StackName,
 			StackScheduled: stackNameSet[c.StackName],
-			TagName:        schedByContainer[c.Name],
-			TagID:          tagIDByContainer[c.Name],
 		}
+		for _, t := range allTags {
+			if applied[c.Name][t.ID] {
+				cv.Tags = append(cv.Tags, t)
+			} else {
+				cv.AvailableTags = append(cv.AvailableTags, t)
+			}
+		}
+		views[i] = cv
 	}
 	return views
+}
+
+func sortedTagOptions(tags []models.Tag) []TagOption {
+	opts := make([]TagOption, len(tags))
+	for i, t := range tags {
+		opts[i] = TagOption{ID: t.ID, Name: t.Name}
+	}
+	slices.SortFunc(opts, func(a, b TagOption) int { return cmp.Compare(a.Name, b.Name) })
+	return opts
 }
 
 func (s *Server) buildSingleContainerView(ctx context.Context, ctr *models.Container) ContainerView {
 	schedules, _ := s.store.ListSchedules(ctx)
 	tags, _ := s.store.ListTags(ctx)
 	stacks, _ := s.store.ListStacks(ctx)
-	tagCache := buildTagCache(tags)
-	stackNameSet := buildStackNameSet(stacks)
-	tagName, tagID := "", ""
-	for _, sched := range schedules {
-		if sched.ContainerName == ctr.Name && sched.TagID != nil {
-			tagName = tagCache[*sched.TagID]
-			tagID = *sched.TagID
-			break
-		}
-	}
-	return ContainerView{
-		ID:             ctr.ID,
-		Name:           ctr.Name,
-		Image:          ctr.Image,
-		State:          ctr.State,
-		Status:         ctr.Status,
-		StackName:      ctr.StackName,
-		StackScheduled: stackNameSet[ctr.StackName],
-		TagName:        tagName,
-		TagID:          tagID,
-	}
+	return buildContainerViews([]models.Container{*ctr}, schedules, tags, buildStackNameSet(stacks))[0]
 }
 
 func (s *Server) handleContainers(w http.ResponseWriter, r *http.Request) {
@@ -242,22 +224,13 @@ func (s *Server) handleContainers(w http.ResponseWriter, r *http.Request) {
 	tags, _ := s.store.ListTags(r.Context())
 	stacks, _ := s.store.ListStacks(r.Context())
 
-	tagCache := buildTagCache(tags)
-	stackNameSet := buildStackNameSet(stacks)
-	tagOptions := make([]TagOption, len(tags))
-	for i, t := range tags {
-		tagOptions[i] = TagOption{ID: t.ID, Name: t.Name}
-	}
-	slices.SortFunc(tagOptions, func(a, b TagOption) int { return cmp.Compare(a.Name, b.Name) })
-
-	views := buildContainerViews(containers, schedules, tagCache, stackNameSet)
+	views := buildContainerViews(containers, schedules, tags, buildStackNameSet(stacks))
 	slices.SortFunc(views, func(a, b ContainerView) int { return cmp.Compare(a.Name, b.Name) })
 
 	s.renderPage(w, "containers.html", ContainersData{
 		PageBase:   PageBase{CurrentUser: UserFromContext(r.Context())},
 		Title:      "Containers",
 		Containers: views,
-		Tags:       tagOptions,
 	})
 }
 

@@ -804,6 +804,41 @@ func TestAPIApplyTagToContainers(t *testing.T) {
 	}
 }
 
+// TestAPIApplySecondTagToContainer: a container can carry several tags (issue
+// #2). Applying a second tag adds its own schedule and registers it with the
+// scheduler, leaving the first tag's schedule in place.
+func TestAPIApplySecondTagToContainer(t *testing.T) {
+	srv, mockSched := setupTestServer(t)
+	ctx := context.Background()
+	weekday, _ := srv.store.CreateTag(ctx, &models.Tag{Name: "weekday", StartCron: "0 19 * * 1-5", StopCron: "0 22 * * 1-5", Enabled: true})
+	weekend, _ := srv.store.CreateTag(ctx, &models.Tag{Name: "weekend", StartCron: "0 8 * * 0,6", StopCron: "0 23 * * 0,6", Enabled: true})
+
+	r := chi.NewRouter()
+	r.Post("/api/tags/{id}/containers", srv.apiApplyTagToContainers)
+	for _, tag := range []*models.Tag{weekday, weekend} {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/tags/"+tag.ID+"/containers", bytes.NewBufferString(`{"containers":["my-app"]}`))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("apply %s: expected 200, got %d, body: %s", tag.Name, w.Code, w.Body.String())
+		}
+	}
+
+	for _, tag := range []*models.Tag{weekday, weekend} {
+		sched, err := srv.store.GetScheduleByTagAndContainer(ctx, tag.ID, "my-app")
+		if err != nil || sched == nil {
+			t.Fatalf("no %s schedule for my-app: %v", tag.Name, err)
+		}
+		if sched.StartCron != tag.StartCron || sched.StopCron != tag.StopCron {
+			t.Errorf("%s schedule crons = %q/%q, want %q/%q", tag.Name, sched.StartCron, sched.StopCron, tag.StartCron, tag.StopCron)
+		}
+	}
+	if len(mockSched.added) != 2 {
+		t.Errorf("expected 2 schedules registered with the scheduler, got %d", len(mockSched.added))
+	}
+}
+
 func TestAPIRemoveTagFromContainer(t *testing.T) {
 	srv, _ := setupTestServer(t)
 

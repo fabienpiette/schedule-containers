@@ -35,20 +35,10 @@ func (s *Server) apiListContainers(w http.ResponseWriter, r *http.Request) {
 		schedules, _ := s.store.ListSchedules(r.Context())
 		tags, _ := s.store.ListTags(r.Context())
 		stacks, _ := s.store.ListStacks(r.Context())
-		tagCache := buildTagCache(tags)
-		stackNameSet := buildStackNameSet(stacks)
-		tagOptions := make([]TagOption, len(tags))
-		for i, t := range tags {
-			tagOptions[i] = TagOption{ID: t.ID, Name: t.Name}
-		}
-		slices.SortFunc(tagOptions, func(a, b TagOption) int { return cmp.Compare(a.Name, b.Name) })
-		views := buildContainerViews(containers, schedules, tagCache, stackNameSet)
+		views := buildContainerViews(containers, schedules, tags, buildStackNameSet(stacks))
 		slices.SortFunc(views, func(a, b ContainerView) int { return cmp.Compare(a.Name, b.Name) })
 		w.Header().Set("Content-Type", "text/html")
-		s.renderPartial(w, "container-tbody", ContainersData{
-			Containers: views,
-			Tags:       tagOptions,
-		})
+		s.renderPartial(w, "container-tbody", ContainersData{Containers: views})
 		return
 	}
 
@@ -852,17 +842,7 @@ func (s *Server) apiApplyTagToContainers(w http.ResponseWriter, r *http.Request)
 			http.Error(w, "failed to get container state", http.StatusInternalServerError)
 			return
 		}
-		cv := ContainerView{
-			ID:             ctr.ID,
-			Name:           ctr.Name,
-			Image:          ctr.Image,
-			State:          ctr.State,
-			Status:         ctr.Status,
-			StackName:      ctr.StackName,
-			StackScheduled: s.isStackScheduled(r.Context(), ctr.StackName),
-			TagName:        tag.Name,
-			TagID:          tag.ID,
-		}
+		cv := s.buildSingleContainerView(r.Context(), ctr)
 		s.renderPartial(w, "container-row", cv)
 		return
 	}
@@ -897,15 +877,7 @@ func (s *Server) apiRemoveTagFromContainer(w http.ResponseWriter, r *http.Reques
 			s.respondNoContent(w, r, "Tag%20removed%20from%20container")
 			return
 		}
-		cv := ContainerView{
-			ID:             ctr.ID,
-			Name:           ctr.Name,
-			Image:          ctr.Image,
-			State:          ctr.State,
-			Status:         ctr.Status,
-			StackName:      ctr.StackName,
-			StackScheduled: s.isStackScheduled(r.Context(), ctr.StackName),
-		}
+		cv := s.buildSingleContainerView(r.Context(), ctr)
 		w.Header().Set("X-Toast-Message", "Tag%20removed%20from%20container")
 		s.renderPartial(w, "container-row", cv)
 		return
