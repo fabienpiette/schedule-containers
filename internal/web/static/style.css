@@ -508,7 +508,16 @@ small { color: var(--text-secondary); }
 
     /* Containers: one card per container, so tags and actions stay usable
        on a phone. The ids outrank the nth-child rule above. */
-    #container-table thead { display: none; }
+    /* Header hidden visually but kept for screen readers (cards still
+       read as a table); the ids outrank the nth-child rule above. */
+    #container-table thead {
+        position: absolute;
+        width: 1px; height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+    #container-table th { display: table-cell; }
     #container-table tbody { display: block; }
     #container-table tr.data-row {
         display: grid;
@@ -537,6 +546,11 @@ small { color: var(--text-secondary); }
     #container-table td.cell-stack:empty { display: none; }
     #container-table td.cell-stack::before { content: "Stack: "; }
     #container-table td.cell-tags { grid-area: tags; }
+    /* A <select> keeps its natural width; let it shrink so a long tag
+       name can't push the card wider than the screen. */
+    #container-table .cell-tags .inline-form { display: flex; min-width: 0; max-width: 100%; }
+    #container-table .cell-tags .tag-select { min-width: 0; flex: 1 1 auto; }
+    #container-table .cell-tags .inline-form button { flex: none; white-space: nowrap; }
     #container-table td.cell-actions { grid-area: actions; text-align: left; }
 }
 
