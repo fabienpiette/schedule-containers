@@ -6,7 +6,7 @@
 
 <div id="create-user-form" hidden style="margin-bottom:1.5rem;padding:1rem;background:var(--bg-surface);border:1px solid var(--border);border-radius:6px;">
     <form hx-post="/admin/users" hx-target="#users-table" hx-swap="outerHTML" onsubmit="this.closest('[hidden]').hidden=true">
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:0.75rem;align-items:end;">
+        <div class="user-form-grid">
             <div>
                 <label style="font-size:0.75rem;color:var(--text-secondary)">Username</label>
                 <input class="form-input" type="text" name="username" required>
@@ -80,7 +80,8 @@ function confirmLink() {
 {{end}}
 
 {{define "users-table"}}
-<table id="users-table" style="width:100%;border-collapse:collapse;">
+<div class="table-scroll" id="users-table">
+<table style="width:100%;border-collapse:collapse;">
     <thead>
         <tr style="border-bottom:1px solid var(--border);">
             <th style="text-align:left;padding:0.5rem 0.75rem;font-size:0.75rem;color:var(--text-secondary);">Username</th>
@@ -93,6 +94,7 @@ function confirmLink() {
     {{range .Users}}{{template "users-row" .}}{{end}}
     </tbody>
 </table>
+</div>
 {{end}}
 
 {{define "users-row"}}

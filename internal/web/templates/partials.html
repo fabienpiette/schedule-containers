@@ -60,10 +60,10 @@
 {{define "container-row"}}
 <tr class="data-row" id="container-{{.Name}}">
     <td class="cell-name">{{.Name}}</td>
-    <td class="muted">{{.Image}}</td>
-    <td>{{if eq .State "running"}}<span class="badge badge-success">Running</span>{{else}}<span class="badge badge-danger">{{.State}}</span>{{end}}</td>
-    <td class="muted">{{.StackName}}</td>
-    <td><div class="tag-list">
+    <td class="cell-image muted">{{.Image}}</td>
+    <td class="cell-state">{{if eq .State "running"}}<span class="badge badge-success">Running</span>{{else}}<span class="badge badge-danger">{{.State}}</span>{{end}}</td>
+    <td class="cell-stack muted">{{.StackName}}</td>
+    <td class="cell-tags"><div class="tag-list">
         {{range .Tags}}<span class="badge badge-tag">{{.Name}}<button class="btn-remove-tag" hx-delete="/api/tags/{{.ID}}/containers/{{$.Name}}" hx-target="closest tr" hx-swap="outerHTML" title="Remove tag {{.Name}}">&times;</button></span>{{end}}
         {{if .AvailableTags}}<form class="inline-form" data-search-ignore onsubmit="assignTag(event, '{{.Name}}')">
             <select class="tag-select" data-container="{{.Name}}">
