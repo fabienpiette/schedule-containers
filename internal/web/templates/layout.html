@@ -99,6 +99,14 @@
         function closeConfirm(){
             document.getElementById('confirm-dialog').style.display='none';
         }
+        // Text a row or cell shows the user, minus controls marked
+        // data-search-ignore (e.g. a dropdown of tags the row does NOT have).
+        function visibleText(el){
+            if(!el.querySelector('[data-search-ignore]'))return el.textContent;
+            var c=el.cloneNode(true);
+            c.querySelectorAll('[data-search-ignore]').forEach(function(n){n.remove();});
+            return c.textContent;
+        }
         function setupTable(tableId,searchInputId){
             var table=document.getElementById(tableId);
             var search=document.getElementById(searchInputId);
@@ -122,8 +130,8 @@
                     var rows=Array.from(tbody.querySelectorAll('tr'));
                     var colIndex=Array.from(th.parentNode.children).indexOf(th);
                     rows.sort(function(a,b){
-                        var aText=a.children[colIndex]?a.children[colIndex].textContent.trim().toLowerCase():'';
-                        var bText=b.children[colIndex]?b.children[colIndex].textContent.trim().toLowerCase():'';
+                        var aText=a.children[colIndex]?visibleText(a.children[colIndex]).trim().toLowerCase():'';
+                        var bText=b.children[colIndex]?visibleText(b.children[colIndex]).trim().toLowerCase():'';
                         if(aText<bText)return currentDir==='asc'?-1:1;
                         if(aText>bText)return currentDir==='asc'?1:-1;
                         return 0;
@@ -138,7 +146,7 @@
                     if(!tbody)return;
                     var rows=tbody.querySelectorAll('tr');
                     rows.forEach(function(row){
-                        var text=row.textContent.toLowerCase();
+                        var text=visibleText(row).toLowerCase();
                         row.style.display=text.indexOf(term)!==-1?'':'none';
                     });
                 });

@@ -450,6 +450,13 @@ small { color: var(--text-secondary); }
     font-size: 0.85em;
 }
 
+.tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    align-items: center;
+}
+
 .inline-form {
     display: inline-flex;
     gap: 0.35rem;

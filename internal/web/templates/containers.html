@@ -11,44 +11,12 @@
             <th data-sort="image">Image</th>
             <th data-sort="state">State</th>
             <th data-sort="stack">Stack</th>
-            <th data-sort="tag">Tag</th>
+            <th data-sort="tag">Tags</th>
             <th>Actions</th>
         </tr>
     </thead>
     <tbody id="container-tbody" hx-get="/api/containers" hx-trigger="refreshList" hx-swap="innerHTML">
-        {{range .Containers}}
-        <tr class="data-row" id="container-{{.Name}}">
-            <td class="cell-name">{{.Name}}</td>
-            <td class="muted">{{.Image}}</td>
-            <td>{{if eq .State "running"}}<span class="badge badge-success">running</span>{{else}}<span class="badge badge-danger">{{.State}}</span>{{end}}</td>
-            <td class="muted">{{if .StackName}}{{.StackName}}{{end}}</td>
-            <td>
-                {{if .TagName}}
-                <span class="badge badge-tag">{{.TagName}}</span>
-                <button class="btn-remove-tag" hx-delete="/api/tags/{{.TagID}}/containers/{{.Name}}" hx-target="closest tr" hx-swap="outerHTML" title="Remove tag">&times;</button>
-                {{else}}
-                <form class="inline-form" onsubmit="assignTag(event, '{{.Name}}')">
-                    <select class="tag-select" data-container="{{.Name}}">
-                        <option value="">Select tag...</option>
-                        {{range $.Tags}}
-                        <option value="{{.ID}}">{{.Name}}</option>
-                        {{end}}
-                    </select>
-                    <button type="submit" class="btn-ghost btn-sm">Apply</button>
-                </form>
-                {{end}}
-            </td>
-            <td class="cell-actions">
-                {{if eq .State "running"}}
-                <button class="btn-ghost btn-sm" hx-post="/api/containers/{{.Name}}/stop" hx-target="#container-{{.Name}}" hx-swap="outerHTML">Stop</button>
-                {{else}}
-                <button class="btn-ghost btn-sm" hx-post="/api/containers/{{.Name}}/start" hx-target="#container-{{.Name}}" hx-swap="outerHTML">Start</button>
-                {{end}}
-            </td>
-        </tr>
-        {{else}}
-        <tr><td colspan="6" class="muted">No containers found</td></tr>
-        {{end}}
+        {{template "container-tbody" .}}
     </tbody>
 </table>
 {{end}}

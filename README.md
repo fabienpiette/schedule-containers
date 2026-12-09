@@ -30,7 +30,7 @@ docker compose up -d
 - **On-demand wake** — Wake stopped containers via `/wake/<container>/`, auto-redirect when healthy
 - **Inactivity auto-stop** — Stop containers after configurable idle timeout (monitors CPU and network activity)
 - **Authentication** — Login, sessions, and three roles (reader, writer, admin). First run prompts for admin setup. OIDC login via Pocket ID or any OpenID Connect provider
-- **Tags** — Reusable schedule templates applied to multiple containers at once
+- **Tags** — Reusable schedule templates applied to multiple containers at once. A container can carry several tags (e.g. `weekday` and `weekend`); each fires on its own, so if their windows overlap, the last start or stop to fire wins
 - **Log-based restart** — Restart a running container when its logs match a rule (substring or regex), with per-rule cooldown and a circuit breaker that auto-disables runaway rules
 
 ## License
