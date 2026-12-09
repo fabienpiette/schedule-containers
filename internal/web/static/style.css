@@ -229,6 +229,14 @@ main {
 
 .btn-danger-text:hover { text-decoration: underline; }
 
+/* Admin "Add User" form: one row on desktop, stacked on phones. */
+.user-form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr auto;
+    gap: 0.75rem;
+    align-items: end;
+}
+
 /* Wide tables scroll inside this box instead of widening the page. */
 .table-scroll { overflow-x: auto; }
 
@@ -505,6 +513,7 @@ small { color: var(--text-secondary); }
        scroll inside their .table-scroll box, and the stat strip wraps. */
     main { padding: 1.25rem 1rem; }
     .stat-strip { flex-wrap: wrap; row-gap: 0.5rem; }
+    .user-form-grid { grid-template-columns: 1fr; }
 
     /* Containers: one card per container, so tags and actions stay usable
        on a phone. The ids outrank the nth-child rule above. */

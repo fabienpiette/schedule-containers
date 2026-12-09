@@ -66,3 +66,22 @@ func TestLinkModalHiddenByDefault(t *testing.T) {
 		t.Errorf("modal must be hidden by default via display:none: %s", openTag)
 	}
 }
+
+// TestUsersTableFragmentOwnsSwapTarget: Add User and the refresh swap
+// #users-table with outerHTML using the whole "users-table" fragment, so the
+// fragment's outermost element must carry that id. Otherwise each swap nests
+// another .table-scroll wrapper inside the previous one.
+func TestUsersTableFragmentOwnsSwapTarget(t *testing.T) {
+	var buf bytes.Buffer
+	if err := adminTemplate(t).ExecuteTemplate(&buf, "users-table", adminUsersData{}); err != nil {
+		t.Fatalf("render users-table: %v", err)
+	}
+	html := strings.TrimSpace(buf.String())
+	first := html[:strings.Index(html, ">")+1]
+	if !strings.Contains(first, `id="users-table"`) {
+		t.Errorf("fragment's outer element %q lacks id=\"users-table\"", first)
+	}
+	if n := strings.Count(html, `id="users-table"`); n != 1 {
+		t.Errorf("id=\"users-table\" appears %d times, want 1", n)
+	}
+}
