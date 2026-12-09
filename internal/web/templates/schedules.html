@@ -224,6 +224,7 @@
         <button type="button" class="btn-ghost btn-sm bulk-clear" data-bulk-clear>Clear</button>
     </div>
     {{end}}
+    <div class="table-scroll">
     <table class="data-table{{if atLeast .CurrentUser "writer"}} selectable{{end}}" id="schedule-table">
         <thead>
             <tr>
@@ -239,6 +240,7 @@
             {{template "schedule-tbody" .}}
         </tbody>
     </table>
+    </div>
 </div>
 
 <div class="tab-panel" id="panel-stacks" role="tabpanel" hidden>
@@ -252,6 +254,7 @@
         <button type="button" class="btn-ghost btn-sm bulk-clear" data-bulk-clear>Clear</button>
     </div>
     {{end}}
+    <div class="table-scroll">
     <table class="data-table{{if atLeast .CurrentUser "writer"}} selectable{{end}}" id="stack-table">
         <thead>
             <tr>
@@ -268,6 +271,7 @@
             {{template "stack-tbody" .}}
         </tbody>
     </table>
+    </div>
 </div>
 {{end}}
 

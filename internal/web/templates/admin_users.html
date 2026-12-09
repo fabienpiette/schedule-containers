@@ -80,6 +80,7 @@ function confirmLink() {
 {{end}}
 
 {{define "users-table"}}
+<div class="table-scroll">
 <table id="users-table" style="width:100%;border-collapse:collapse;">
     <thead>
         <tr style="border-bottom:1px solid var(--border);">
@@ -93,6 +94,7 @@ function confirmLink() {
     {{range .Users}}{{template "users-row" .}}{{end}}
     </tbody>
 </table>
+</div>
 {{end}}
 
 {{define "users-row"}}

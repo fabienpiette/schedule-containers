@@ -36,6 +36,7 @@
 
 {{if .Tags}}
 <input type="text" id="tag-search" class="table-search" placeholder="Search tags...">
+<div class="table-scroll">
 <table class="data-table" id="tag-table">
     <thead>
         <tr>
@@ -50,6 +51,7 @@
         {{template "tag-tbody" .}}
     </tbody>
 </table>
+</div>
 {{else}}
 <p class="muted">No tags configured. Create one to get started.</p>
 {{end}}

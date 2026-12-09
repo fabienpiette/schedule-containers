@@ -146,3 +146,26 @@ func TestTagFormExcludedFromTableSearch(t *testing.T) {
 		t.Error("setupTable must strip [data-search-ignore] elements before matching")
 	}
 }
+
+// TestContainerRowCellsNamedForCardLayout: below 768px the containers table
+// becomes one card per container (issue #7). The CSS grid places each cell
+// by its class, so every cell of the row must carry one.
+func TestContainerRowCellsNamedForCardLayout(t *testing.T) {
+	tmpl := template.Must(template.New("").Funcs(templateFuncs).ParseFS(embeddedFS, "templates/partials.html"))
+	cv := ContainerView{Name: "app", Image: "alpine", State: "running", StackName: "web",
+		Tags: []TagOption{{ID: "t1", Name: "weekday"}}}
+	var buf bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&buf, "container-row", cv); err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	cells := []string{"cell-name", "cell-image", "cell-state", "cell-stack", "cell-tags", "cell-actions"}
+	for _, c := range cells {
+		if !strings.Contains(html, `<td class="`+c) {
+			t.Errorf("row has no <td class=%q>:\n%s", c, html)
+		}
+	}
+	if n := strings.Count(html, "<td"); n != len(cells) {
+		t.Errorf("row has %d cells, want %d", n, len(cells))
+	}
+}

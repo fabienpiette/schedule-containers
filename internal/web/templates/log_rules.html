@@ -46,6 +46,7 @@
 
 {{if .Rules}}
 <input type="text" id="log-rule-search" class="table-search" placeholder="Search log rules...">
+<div class="table-scroll">
 <table class="data-table" id="log-rule-table">
     <thead>
         <tr>
@@ -62,6 +63,7 @@
         {{template "log-rule-tbody" .}}
     </tbody>
 </table>
+</div>
 {{else}}
 <p class="muted">No log rules configured. Create one to get started.</p>
 {{end}}

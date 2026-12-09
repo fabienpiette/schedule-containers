@@ -30,6 +30,7 @@
 
 {{if .Presets}}
 <input type="text" id="preset-search" class="table-search" placeholder="Search presets...">
+<div class="table-scroll">
 <table class="data-table" id="preset-table">
     <thead>
         <tr>
@@ -44,6 +45,7 @@
         {{template "preset-tbody" .}}
     </tbody>
 </table>
+</div>
 {{else}}
 <p class="muted">No presets found.</p>
 {{end}}
