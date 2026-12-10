@@ -187,6 +187,41 @@
             loose.forEach(function(opt){selectEl.appendChild(opt);});
             if(selected)selected.selected=true;
         }
+        // Fill the preset dropdowns and tie each to its cron field, given as
+        // {presetId: cronId}. They always agree: the matching preset, or the
+        // placeholder for a custom or empty expression. Returns a function to
+        // call after setting cron fields from code.
+        function setupPresets(fields){
+            function norm(expr){return expr.trim().replace(/\s+/g,' ');}
+            function sync(presetId){
+                var sel=document.getElementById(presetId);
+                var cron=norm(document.getElementById(fields[presetId]).value);
+                var match=Array.from(sel.options).findIndex(function(opt){return norm(opt.value)===cron;});
+                sel.selectedIndex=Math.max(match,0); // 0 is the placeholder
+            }
+            function syncAll(){Object.keys(fields).forEach(sync);}
+            Object.keys(fields).forEach(function(presetId){
+                var cron=document.getElementById(fields[presetId]);
+                document.getElementById(presetId).addEventListener('change',function(){cron.value=this.value;});
+                cron.addEventListener('input',function(){sync(presetId);});
+            });
+            fetch('/api/presets').then(function(r){return r.json();}).then(function(presets){
+                var categories={};
+                presets.forEach(function(p){(categories[p.category]=categories[p.category]||[]).push(p);});
+                Object.keys(fields).forEach(function(presetId){
+                    var sel=document.getElementById(presetId);
+                    Object.keys(categories).forEach(function(cat){
+                        var group=document.createElement('optgroup');
+                        group.label=cat;
+                        categories[cat].forEach(function(p){group.appendChild(new Option(p.label,p.expression));});
+                        sel.appendChild(group);
+                    });
+                    sortSelectOptions(sel);
+                });
+                syncAll(); // a dialog may have been filled before presets arrived
+            });
+            return syncAll;
+        }
         document.body.addEventListener('htmx:afterRequest',function(evt){
             if(evt.detail&&evt.detail.xhr){
                 var msg=evt.detail.xhr.getResponseHeader('X-Toast-Message');

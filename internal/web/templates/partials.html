@@ -52,6 +52,7 @@
     <td><button class="link-count" onclick="toggleTagContainers('{{.ID}}')"><span class="count-pill">{{.ContainerCount}}</span> containers</button></td>
     <td class="cell-actions">
         <button class="act-btn" title="{{if .Enabled}}Disable{{else}}Enable{{end}}" hx-post="/api/tags/{{.ID}}/toggle" hx-target="#tag-{{.ID}}" hx-swap="outerHTML">{{if .Enabled}}Disable{{else}}Enable{{end}}</button>
+        <button class="act-btn" title="Edit" onclick="editTag('{{.ID}}')">Edit</button>
         <button class="act-btn act-danger" title="Delete" onclick="showConfirm('Delete Tag','Remove tag {{.Name}} and its schedules?',function(){htmx.ajax('DELETE','/api/tags/{{.ID}}').then(function(){htmx.trigger('#tag-tbody','refreshList')})})">Delete</button>
     </td>
 </tr>

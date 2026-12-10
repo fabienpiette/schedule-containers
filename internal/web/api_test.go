@@ -1131,3 +1131,103 @@ func TestAPIToggleStack_JSONUnchanged(t *testing.T) {
 		t.Errorf("got %+v, want id %s disabled", got, created.ID)
 	}
 }
+
+// tagRequest sends a JSON request to the tag and schedule routes.
+func tagRequest(srv *Server, method, path, body string) *httptest.ResponseRecorder {
+	r := chi.NewRouter()
+	r.Post("/api/tags", srv.apiCreateTag)
+	r.Put("/api/tags/{id}", srv.apiUpdateTag)
+	r.Post("/api/tags/{id}/containers", srv.apiApplyTagToContainers)
+	r.Put("/api/schedules/{id}", srv.apiUpdateSchedule)
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+	return w
+}
+
+// TestAPICreateTagOneSided: a tag needs a start or a stop cron, not both (#8).
+func TestAPICreateTagOneSided(t *testing.T) {
+	srv, _ := setupTestServer(t)
+	for _, tc := range []struct {
+		name, body string
+		want       int
+	}{
+		{"stop only", `{"name":"t","stop_cron":"0 19 * * *","enabled":true}`, http.StatusCreated},
+		{"start only", `{"name":"t2","start_cron":"0 8 * * *","stop_cron":"","enabled":true}`, http.StatusCreated},
+		{"neither", `{"name":"t","enabled":true}`, http.StatusBadRequest},
+		{"invalid stop, no start", `{"name":"t","stop_cron":"nope","enabled":true}`, http.StatusBadRequest},
+		{"invalid start, no stop", `{"name":"t","start_cron":"nope","enabled":true}`, http.StatusBadRequest},
+	} {
+		if w := tagRequest(srv, http.MethodPost, "/api/tags", tc.body); w.Code != tc.want {
+			t.Errorf("%s: got %d, want %d: %s", tc.name, w.Code, tc.want, w.Body.String())
+		}
+	}
+}
+
+// TestAPIUpdateTagOneSided walks a tag applied to a container from both crons
+// to stop-only and back. An explicit "" clears a cron; leaving the field out
+// keeps it. The container's schedule and cron jobs must follow each time.
+func TestAPIUpdateTagOneSided(t *testing.T) {
+	srv, mock := setupTestServer(t)
+	ctx := context.Background()
+	tag, _ := srv.store.CreateTag(ctx, &models.Tag{Name: "t", StartCron: "0 8 * * *", StopCron: "0 18 * * *", Enabled: true})
+	path := "/api/tags/" + tag.ID
+	if w := tagRequest(srv, http.MethodPost, path+"/containers", `{"containers":["app"]}`); w.Code != http.StatusOK {
+		t.Fatalf("apply: %d %s", w.Code, w.Body.String())
+	}
+
+	for _, tc := range []struct{ name, body, start, stop string }{
+		{"to stop-only", `{"name":"t","start_cron":"","stop_cron":"0 19 * * *","enabled":true}`, "", "0 19 * * *"},
+		{"omitted crons kept", `{"name":"t","enabled":true}`, "", "0 19 * * *"},
+		{"back to both", `{"name":"t","start_cron":"0 7 * * *","enabled":true}`, "0 7 * * *", "0 19 * * *"},
+		{"to start-only", `{"name":"t","stop_cron":"","enabled":true}`, "0 7 * * *", ""},
+	} {
+		if w := tagRequest(srv, http.MethodPut, path, tc.body); w.Code != http.StatusOK {
+			t.Fatalf("%s: got %d: %s", tc.name, w.Code, w.Body.String())
+		}
+		got, _ := srv.store.GetTag(ctx, tag.ID)
+		if got.StartCron != tc.start || got.StopCron != tc.stop {
+			t.Errorf("%s: tag crons = %q/%q, want %q/%q", tc.name, got.StartCron, got.StopCron, tc.start, tc.stop)
+		}
+		sched, _ := srv.store.GetScheduleByTagAndContainer(ctx, tag.ID, "app")
+		if sched.StartCron != tc.start || sched.StopCron != tc.stop {
+			t.Errorf("%s: schedule crons = %q/%q, want %q/%q", tc.name, sched.StartCron, sched.StopCron, tc.start, tc.stop)
+		}
+		reg := mock.schedules[sched.ID]
+		if reg == nil || reg.StartCron != tc.start || reg.StopCron != tc.stop {
+			t.Errorf("%s: registered schedule = %+v, want crons %q/%q", tc.name, reg, tc.start, tc.stop)
+		}
+	}
+
+	for name, body := range map[string]string{
+		"neither cron": `{"name":"t","start_cron":"","stop_cron":"","enabled":true}`,
+		"blank name":   `{"name":"  ","stop_cron":"0 19 * * *","enabled":true}`,
+	} {
+		if w := tagRequest(srv, http.MethodPut, path, body); w.Code != http.StatusBadRequest {
+			t.Errorf("%s: got %d, want 400", name, w.Code)
+		}
+	}
+}
+
+// TestAPIUpdateScheduleFromOneSidedTag: a schedule created by a stop-only tag
+// can be edited; a manual schedule still needs both crons.
+func TestAPIUpdateScheduleFromOneSidedTag(t *testing.T) {
+	srv, _ := setupTestServer(t)
+	ctx := context.Background()
+	tag, _ := srv.store.CreateTag(ctx, &models.Tag{Name: "t", StopCron: "0 19 * * *", Enabled: true})
+	tagged, _ := srv.store.CreateSchedule(ctx, &models.Schedule{ContainerName: "app", StopCron: "0 19 * * *", Enabled: true, TagID: &tag.ID})
+	manual, _ := srv.store.CreateSchedule(ctx, &models.Schedule{ContainerName: "db", StartCron: "0 8 * * *", StopCron: "0 19 * * *", Enabled: true})
+
+	w := tagRequest(srv, http.MethodPut, "/api/schedules/"+tagged.ID, `{"container_name":"app","display_name":"My App","start_cron":"","stop_cron":"0 19 * * *","enabled":false}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("tagged: got %d: %s", w.Code, w.Body.String())
+	}
+	got, _ := srv.store.GetSchedule(ctx, tagged.ID)
+	if got.DisplayName != "My App" || got.Enabled || got.TagID == nil {
+		t.Errorf("tagged schedule not updated as asked: %+v", got)
+	}
+	if w := tagRequest(srv, http.MethodPut, "/api/schedules/"+manual.ID, `{"container_name":"db","start_cron":"","stop_cron":"0 19 * * *","enabled":true}`); w.Code != http.StatusBadRequest {
+		t.Errorf("manual: got %d, want 400", w.Code)
+	}
+}

@@ -138,7 +138,7 @@ Entry point. Minimal `main.go` that delegates to `internal/cli`.
 ## Invariants
 
 - **Dependency direction:** `models` ← `config` ← `auth`/`store`/`cronpresets` ← `docker` ← `scheduler`/`ondemand`/`logwatch` ← `yamlconfig` ← `web`/`cli`. No cycles. `store`, `auth`, and `cronpresets` are leaves; they never import from scheduler, ondemand, logwatch, web, or docker. `scheduler`, `ondemand`, and `logwatch` depend on Docker via their own minimal interfaces (`DockerActionClient`, `OnDemandDockerClient`, `logwatch.DockerClient`), not direct concrete use.
-- **Tags are linked to schedules via `tag_id`:** A nullable `tag_id` column on the `schedules` table links each schedule to its tag. Tag-derived schedules cannot have their cron expressions edited independently — update the tag instead. Deleting a tag cascades to all its schedules.
+- **Tags are linked to schedules via `tag_id`:** A nullable `tag_id` column on the `schedules` table links each schedule to its tag. Tag-derived schedules cannot have their cron expressions edited independently — update the tag instead. A tag needs a start cron, a stop cron, or both (`scheduler.ValidateTagCrons`). Deleting a tag cascades to all its schedules.
 - **Tags are persisted in SQLite** — not in YAML. Presets are in YAML; tags are user data in the DB.
 - **Store is offline-only for CLI:** CLI commands write directly to SQLite. Changes made while the server is running take effect on next restart.
 - **Per-container serialization:** The scheduler holds a map of `sync.Mutex` per container name. Two cron jobs targeting the same container never run concurrently. The ondemand package has its own separate mutex map for wake requests. Stacks use the same per-container locks — each container in a stack is locked individually.

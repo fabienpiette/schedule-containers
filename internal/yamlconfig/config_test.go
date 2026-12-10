@@ -380,3 +380,30 @@ func TestToSchedulesAndTagsValidation(t *testing.T) {
 		}
 	})
 }
+
+// TestTagsWithOneCron: a tag needs a start or a stop cron, not both (#8), and
+// survives an export/import round trip.
+func TestTagsWithOneCron(t *testing.T) {
+	for _, want := range []models.Tag{
+		{Name: "evening-stop", StopCron: "0 19 * * *", Enabled: true},
+		{Name: "morning-start", StartCron: "0 8 * * *", Enabled: true},
+	} {
+		_, tags, err := ToSchedulesAndTags(FromSchedulesAndTags(nil, []models.Tag{want}))
+		if err != nil {
+			t.Errorf("%s: %v", want.Name, err)
+			continue
+		}
+		if len(tags) != 1 || tags[0] != want {
+			t.Errorf("%s: round trip gave %+v", want.Name, tags)
+		}
+	}
+
+	for name, yaml := range map[string]string{
+		"neither":      "tags:\n  - name: t\n    enabled: true\n",
+		"invalid stop": "tags:\n  - name: t\n    stop_cron: nope\n",
+	} {
+		if _, _, err := ToSchedulesAndTags([]byte(yaml)); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}

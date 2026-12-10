@@ -188,7 +188,8 @@ func (s *Server) apiUpdateSchedule(w http.ResponseWriter, r *http.Request) {
 	hasStartCron := req.StartCron != ""
 	hasStopCron := req.StopCron != ""
 
-	if !req.OnDemandEnabled && (!hasStartCron || !hasStopCron) {
+	// A tag-derived schedule has its tag's crons, and a tag may have only one.
+	if req.TagID == nil && !req.OnDemandEnabled && (!hasStartCron || !hasStopCron) {
 		http.Error(w, "start_cron and stop_cron are required when on_demand_enabled is false", http.StatusBadRequest)
 		return
 	}
@@ -592,16 +593,8 @@ func (s *Server) apiCreateTag(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "name is required", http.StatusBadRequest)
 		return
 	}
-	if req.StartCron == "" || req.StopCron == "" {
-		http.Error(w, "start_cron and stop_cron are required", http.StatusBadRequest)
-		return
-	}
-	if err := scheduler.ValidateCronExpression(req.StartCron); err != nil {
-		http.Error(w, "invalid start_cron: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-	if err := scheduler.ValidateCronExpression(req.StopCron); err != nil {
-		http.Error(w, "invalid stop_cron: "+err.Error(), http.StatusBadRequest)
+	if err := scheduler.ValidateTagCrons(req.StartCron, req.StopCron); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
@@ -647,7 +640,9 @@ func (s *Server) apiUpdateTag(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req models.Tag
+	// Decode only overwrites fields present in the body: a cron left out keeps
+	// its value, an explicit "" clears it.
+	req := models.Tag{StartCron: existing.StartCron, StopCron: existing.StopCron}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
@@ -655,20 +650,13 @@ func (s *Server) apiUpdateTag(w http.ResponseWriter, r *http.Request) {
 
 	req.ID = id
 	req.CreatedAt = existing.CreatedAt
-
-	if req.StartCron == "" {
-		req.StartCron = existing.StartCron
-	}
-	if req.StopCron == "" {
-		req.StopCron = existing.StopCron
-	}
-
-	if err := scheduler.ValidateCronExpression(req.StartCron); err != nil {
-		http.Error(w, "invalid start_cron: "+err.Error(), http.StatusBadRequest)
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" {
+		http.Error(w, "name is required", http.StatusBadRequest)
 		return
 	}
-	if err := scheduler.ValidateCronExpression(req.StopCron); err != nil {
-		http.Error(w, "invalid stop_cron: "+err.Error(), http.StatusBadRequest)
+	if err := scheduler.ValidateTagCrons(req.StartCron, req.StopCron); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 

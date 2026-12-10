@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -190,5 +191,46 @@ func TestValidateCronExpression(t *testing.T) {
 		if !tt.ok && err == nil {
 			t.Errorf("expected %q to be invalid", tt.expr)
 		}
+	}
+}
+
+func TestValidateTagCrons(t *testing.T) {
+	const ok, bad = "0 8 * * *", "nope"
+	for _, tc := range []struct {
+		start, stop string
+		wantErr     string // substring; "" means valid
+	}{
+		{ok, ok, ""},
+		{ok, "", ""},
+		{"", ok, ""},
+		{"", "", "at least one"},
+		{bad, "", "invalid start_cron"},
+		{ok, bad, "invalid stop_cron"},
+	} {
+		err := ValidateTagCrons(tc.start, tc.stop)
+		if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+			t.Errorf("ValidateTagCrons(%q, %q) = %v, want %q", tc.start, tc.stop, err, tc.wantErr)
+		}
+	}
+}
+
+// TestStopOnlyScheduleNeverStarts: a stop-only schedule (what a stop-only tag
+// creates, #8) registers one job, and that job stops the container.
+func TestStopOnlyScheduleNeverStarts(t *testing.T) {
+	dc := &mockDockerClient{}
+	s := NewScheduler(dc, "UTC")
+	if err := s.AddSchedule(&models.Schedule{ID: "x", ContainerName: "app", StopCron: "0 19 * * *", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	entries := s.cron.Entries()
+	if len(entries) != 1 {
+		t.Fatalf("%d cron jobs registered, want 1", len(entries))
+	}
+	entries[0].Job.Run()
+	if got := dc.getStopped(); len(got) != 1 || got[0] != "app" {
+		t.Errorf("stopped %v, want [app]", got)
+	}
+	if got := dc.getStarted(); len(got) != 0 {
+		t.Errorf("started %v, want none", got)
 	}
 }
