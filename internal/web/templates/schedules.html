@@ -364,10 +364,11 @@ var presetFields = {
 };
 
 function syncPreset(presetId) {
+    function norm(expr) { return expr.trim().replace(/\s+/g, ' '); }
     var sel = document.getElementById(presetId);
-    var cron = document.getElementById(presetFields[presetId]).value.trim().replace(/\s+/g, ' ');
-    sel.value = cron;
-    if (sel.selectedIndex < 0) sel.selectedIndex = 0;
+    var cron = norm(document.getElementById(presetFields[presetId]).value);
+    var match = Array.from(sel.options).findIndex(function(opt) { return norm(opt.value) === cron; });
+    sel.selectedIndex = Math.max(match, 0); // 0 is the placeholder
 }
 
 function syncPresets() { Object.keys(presetFields).forEach(syncPreset); }
