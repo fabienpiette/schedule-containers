@@ -24,8 +24,11 @@ var errNotFound = errors.New("not found")
 
 // releaseOnDemand stops tracking a container after one of its wake-on-access
 // schedules is gone. Tracking is per container, so if another schedule still
-// needs it, that one takes over.
+// needs it, that one takes over. Call it after changing the store: the lock then
+// ensures that the last of several overlapping calls sees the final state.
 func (s *Server) releaseOnDemand(ctx context.Context, containerName string) {
+	s.ondemandMu.Lock()
+	defer s.ondemandMu.Unlock()
 	s.ondemand.Unwatch(containerName)
 	remaining, err := s.store.GetOnDemandSchedule(ctx, containerName)
 	if err == nil {

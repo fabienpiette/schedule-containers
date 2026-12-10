@@ -188,3 +188,35 @@ func TestOnDemandTrackingMovesToRemainingSchedule(t *testing.T) {
 		}
 	}
 }
+
+// TestConcurrentDeletesLeaveNothingTracked forces the overlap where deleting A
+// is about to hand tracking to B while B is being deleted too.
+func TestConcurrentDeletesLeaveNothingTracked(t *testing.T) {
+	srv, _, spy, _, _ := serverWithAdmin(t)
+	ctx := context.Background()
+	a, _ := srv.store.CreateSchedule(ctx, &models.Schedule{ContainerName: "app", Enabled: true, OnDemandEnabled: true, OnDemandURL: "http://a"})
+	b, _ := srv.store.CreateSchedule(ctx, &models.Schedule{ContainerName: "app", Enabled: true, OnDemandEnabled: true, OnDemandURL: "http://b"})
+
+	bDeleted := make(chan error, 1)
+	finished := make(chan struct{})
+	spy.beforeWatch = func() {
+		go func() {
+			bDeleted <- srv.deleteScheduleByID(ctx, b.ID)
+			close(finished)
+		}()
+		// Give B's delete every chance to finish first; it must wait for us.
+		select {
+		case <-finished:
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
+	if err := srv.deleteScheduleByID(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-bDeleted; err != nil {
+		t.Fatal(err)
+	}
+	if spy.tracking != "" {
+		t.Errorf("still tracking deleted schedule %s", spy.tracking)
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -59,6 +60,7 @@ type Server struct {
 	scheduler     SchedulerService
 	presetService *cronpresets.Service
 	ondemand      OnDemandService
+	ondemandMu    sync.Mutex // serializes releaseOnDemand
 	stackOndemand StackOnDemandService
 	logwatch      LogWatchService
 	templates     map[string]*template.Template
