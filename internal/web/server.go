@@ -127,6 +127,7 @@ func NewServer(cfg *config.Config, s *store.Store, d *docker.Client, sched Sched
 	r := chi.NewRouter()
 	r.Use(chimw.Logger)
 	r.Use(chimw.Recoverer)
+	r.Use(finishChanges)
 
 	staticContent, _ := fs.Sub(embeddedFS, "static")
 	r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(http.FS(staticContent))))
@@ -236,6 +237,18 @@ func NewServer(cfg *config.Config, s *store.Store, d *docker.Client, sched Sched
 	}
 
 	return srv
+}
+
+// finishChanges lets a request that changes something run to the end even if
+// the client disconnects. Such a request often touches several rows plus the
+// cron runner, and stopping halfway would leave them out of step.
+func finishChanges(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			r = r.WithContext(context.WithoutCancel(r.Context()))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) renderPage(w http.ResponseWriter, name string, data any) {

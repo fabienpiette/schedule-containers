@@ -17,6 +17,9 @@ var errNotFound = errors.New("not found")
 // change is applied to the store, the cron runner and the on-demand managers.
 // Single-row handlers and bulk handlers both go through them, so the two paths
 // cannot drift apart.
+//
+// Deletes go to the store first: if that fails the entry is still listed, so its
+// cron jobs must keep running.
 
 // deleteScheduleByID removes a container schedule and everything that runs
 // on its behalf: its cron jobs and, if on-demand, its idle tracker.
@@ -60,10 +63,32 @@ func (s *Server) deleteStackByID(ctx context.Context, id string) error {
 	if _, err := s.store.GetStack(ctx, id); err != nil {
 		return errNotFound
 	}
-	s.scheduler.RemoveStack(id)
-	s.stackOndemand.RemoveStack(id)
 	if err := s.store.DeleteStack(ctx, id); err != nil {
 		return fmt.Errorf("delete stack %s: %w", id, err)
+	}
+	s.scheduler.RemoveStack(id)
+	s.stackOndemand.RemoveStack(id)
+	return nil
+}
+
+// deleteTagByID removes a tag, the schedules it created, their cron jobs and
+// their idle trackers.
+func (s *Server) deleteTagByID(ctx context.Context, id string) error {
+	if _, err := s.store.GetTag(ctx, id); err != nil {
+		return errNotFound
+	}
+	schedules, err := s.store.ListSchedulesByTag(ctx, id)
+	if err != nil {
+		return fmt.Errorf("list schedules of tag %s: %w", id, err)
+	}
+	if err := s.store.DeleteTag(ctx, id); err != nil {
+		return fmt.Errorf("delete tag %s: %w", id, err)
+	}
+	for _, sched := range schedules {
+		s.scheduler.RemoveSchedule(sched.ID)
+		if sched.OnDemandEnabled {
+			s.ondemand.Unwatch(sched.ContainerName)
+		}
 	}
 	return nil
 }

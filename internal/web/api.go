@@ -699,13 +699,13 @@ func (s *Server) apiUpdateTag(w http.ResponseWriter, r *http.Request) {
 func (s *Server) apiDeleteTag(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 
-	schedules, _ := s.store.ListSchedulesByTag(r.Context(), id)
-	for _, sched := range schedules {
-		s.scheduler.RemoveSchedule(sched.ID)
-	}
-
-	if err := s.store.DeleteTag(r.Context(), id); err != nil {
-		http.Error(w, "tag not found", http.StatusNotFound)
+	if err := s.deleteTagByID(r.Context(), id); err != nil {
+		if errors.Is(err, errNotFound) {
+			http.Error(w, "tag not found", http.StatusNotFound)
+			return
+		}
+		slog.Error("failed to delete tag", "tag_id", id, "error", err)
+		http.Error(w, "failed to delete tag", http.StatusInternalServerError)
 		return
 	}
 
@@ -851,12 +851,11 @@ func (s *Server) apiRemoveTagFromContainer(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	if err := s.store.DeleteSchedule(r.Context(), sched.ID); err != nil {
-		slog.Error("failed to delete schedule", "error", err)
+	if err := s.deleteScheduleByID(r.Context(), sched.ID); err != nil {
+		slog.Error("failed to delete schedule", "schedule_id", sched.ID, "error", err)
 		http.Error(w, "failed to delete schedule", http.StatusInternalServerError)
 		return
 	}
-	s.scheduler.RemoveSchedule(sched.ID)
 
 	if wantsHTML(r) {
 		ctr, err := s.docker.GetContainer(r.Context(), containerName)
