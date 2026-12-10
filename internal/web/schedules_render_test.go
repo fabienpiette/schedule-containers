@@ -157,3 +157,46 @@ func TestAtLeastNilUser(t *testing.T) {
 		t.Error("admin should be at least writer")
 	}
 }
+
+// TestRowsShowPlaceholderForMissingCron: a schedule with only one cron must say
+// so instead of rendering a bare start or stop icon (issue #10). Every row kind
+// shares the same partial, so tags are covered too.
+func TestRowsShowPlaceholderForMissingCron(t *testing.T) {
+	tmpl := template.Must(template.New("").Funcs(templateFuncs).ParseFS(embeddedFS, "templates/partials.html"))
+	const noStart, noStop = `title="No start cron"`, `title="No stop cron"`
+	const cron = "0 0 * * *"
+
+	rows := map[string]func(start, stop string) any{
+		"schedule-row": func(start, stop string) any { return ScheduleView{ID: "x", StartCron: start, StopCron: stop} },
+		"tag-row":      func(start, stop string) any { return TagView{ID: "x", StartCron: start, StopCron: stop} },
+		"stack-row": func(start, stop string) any {
+			return StackView{Stack: models.Stack{ID: "x", StartCron: start, StopCron: stop}}
+		},
+	}
+	for name, view := range rows {
+		for _, tc := range []struct {
+			start, stop         string
+			wantStart, wantStop bool // placeholder expected on that side
+			rawCrons            int
+		}{
+			{"", cron, true, false, 1},
+			{cron, "", false, true, 1},
+			{cron, cron, false, false, 2},
+		} {
+			var buf bytes.Buffer
+			if err := tmpl.ExecuteTemplate(&buf, name, view(tc.start, tc.stop)); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			out := buf.String()
+			if got := strings.Contains(out, noStart); got != tc.wantStart {
+				t.Errorf("%s start=%q stop=%q: start placeholder = %v, want %v", name, tc.start, tc.stop, got, tc.wantStart)
+			}
+			if got := strings.Contains(out, noStop); got != tc.wantStop {
+				t.Errorf("%s start=%q stop=%q: stop placeholder = %v, want %v", name, tc.start, tc.stop, got, tc.wantStop)
+			}
+			if got := strings.Count(out, `<span class="cron">`); got != tc.rawCrons {
+				t.Errorf("%s start=%q stop=%q: %d raw crons, want %d", name, tc.start, tc.stop, got, tc.rawCrons)
+			}
+		}
+	}
+}
