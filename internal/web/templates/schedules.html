@@ -22,12 +22,12 @@
 
 <dialog id="schedule-dialog" class="dialog-card">
   <div class="mode-toggle">
-      <button type="button" class="mode-toggle-btn {{if eq .Mode "stack"}}{{else}}active{{end}}" id="mode-container" onclick="switchMode('container')">Container</button>
-      <button type="button" class="mode-toggle-btn {{if eq .Mode "stack"}}active{{end}}" id="mode-stack" onclick="switchMode('stack')">Stack</button>
+      <button type="button" class="mode-toggle-btn {{if eq .Mode "stack"}}{{else}}active{{end}}" id="mode-container" onclick="pickMode('container')">Container</button>
+      <button type="button" class="mode-toggle-btn {{if eq .Mode "stack"}}active{{end}}" id="mode-stack" onclick="pickMode('stack')">Stack</button>
   </div>
 
   <div id="container-fields" class="mode-fields {{if eq .Mode "stack"}}{{else}}active{{end}}">
-  <form id="schedule-form">
+  <form id="schedule-form" autocomplete="off">
   <div class="form-group">
       <label for="container_name">Container</label>
 <select name="container_name" id="container_name" class="form-select" required>
@@ -111,7 +111,7 @@
   </div>
 
   <div id="stack-fields" class="mode-fields {{if eq .Mode "stack"}}active{{end}}">
-  <form id="stack-form">
+  <form id="stack-form" autocomplete="off">
   <div class="form-group">
       <label for="stack-name">Compose Project</label>
       <select name="name" id="stack-name" class="form-select" required>
@@ -311,12 +311,17 @@ function openCreateDialog() {
 
 switchTab(activeTab);
 
-if (currentMode === 'stack') {
-    document.getElementById('schedule-dialog').showModal();
+// Mode buttons inside the dialog. Clicking the active one keeps the form.
+function pickMode(mode) {
+    if (mode !== currentMode) switchMode(mode);
 }
 
+// Show one form and reset both to a blank "create" state. Every way into the
+// dialog goes through here: Esc closes it without calling any of our code, so
+// leftovers (above all the id being edited) must be dropped on open.
 function switchMode(mode) {
     currentMode = mode;
+    resetForms();
     var containerFields = document.getElementById('container-fields');
     var stackFields = document.getElementById('stack-fields');
     var modeBtnContainer = document.getElementById('mode-container');
@@ -326,78 +331,51 @@ function switchMode(mode) {
         stackFields.classList.remove('active');
         modeBtnContainer.classList.add('active');
         modeBtnStack.classList.remove('active');
-        clearStackFields();
     } else {
         stackFields.classList.add('active');
         containerFields.classList.remove('active');
         modeBtnStack.classList.add('active');
         modeBtnContainer.classList.remove('active');
-        clearContainerFields();
     }
 }
 
-function clearContainerFields() {
-    var f = document.getElementById('schedule-form');
-    if (!f) return;
-    f.container_name.selectedIndex = 0;
-    f.display_name.value = '';
-    f.start_cron.value = '';
-    f.stop_cron.value = '';
-    f.on_demand_enabled.checked = false;
-    f.on_demand_url.value = '';
-    f.startup_delay_sec.value = '0';
-    f.idle_timeout_sec.value = '0';
-    document.getElementById('ondemand-fields').classList.remove('expanded');
-    document.getElementById('ondemand-panel').classList.remove('is-enabled');
-    f.start_cron.setAttribute('required', '');
-    f.stop_cron.setAttribute('required', '');
-    document.getElementById('start-cron-hint').textContent = 'Standard 5-field format: min hour day month weekday';
-    document.getElementById('stop-cron-hint').textContent = 'Standard 5-field format: min hour day month weekday';
+function resetForms() {
+    editingScheduleId = null;
+    editingStackId = null;
+    document.getElementById('schedule-submit-btn').textContent = 'Create Schedule';
+    document.getElementById('stack-submit-btn').textContent = 'Create Stack Schedule';
+    document.getElementById('schedule-form').reset();
+    document.getElementById('stack-form').reset();
+    // reset() fires no change events: let the handlers update what depends on
+    // these fields (wake-on-access panels, hints, primary container list).
+    ['on_demand_enabled', 'stack-on-demand', 'stack-name'].forEach(function(id) {
+        document.getElementById(id).dispatchEvent(new Event('change'));
+    });
+    syncPresets();
 }
 
-function clearStackFields() {
-    var stackName = document.getElementById('stack-name');
-    var stackDisplayName = document.getElementById('stack-display-name');
-    var stackStartCron = document.getElementById('stack-start-cron');
-    var stackStopCron = document.getElementById('stack-stop-cron');
-    var stackOnDemand = document.getElementById('stack-on-demand');
-    var stackOnDemandUrl = document.getElementById('stack-on-demand-url');
-    var stackPrimaryContainer = document.getElementById('stack-primary-container');
-    var stackStartupDelay = document.getElementById('stack-startup-delay');
-    var stackIdleTimeout = document.getElementById('stack-idle-timeout');
-    var stackEnabled = document.getElementById('stack-enabled');
-    if (stackName) stackName.selectedIndex = 0;
-    if (stackDisplayName) stackDisplayName.value = '';
-    if (stackStartCron) stackStartCron.value = '';
-    if (stackStopCron) stackStopCron.value = '';
-    if (stackOnDemand) stackOnDemand.checked = false;
-    if (stackOnDemandUrl) stackOnDemandUrl.value = '';
-    if (stackPrimaryContainer) stackPrimaryContainer.selectedIndex = 0;
-    if (stackStartupDelay) stackStartupDelay.value = '0';
-    if (stackIdleTimeout) stackIdleTimeout.value = '0';
-    if (stackEnabled) stackEnabled.checked = true;
-    var onDemandFields = document.getElementById('stack-ondemand-fields');
-    var onDemandPanel = document.getElementById('stack-ondemand-panel');
-    if (onDemandFields) onDemandFields.classList.remove('expanded');
-    if (onDemandPanel) onDemandPanel.classList.remove('is-enabled');
-    document.getElementById('stack-start-cron-hint').textContent = 'Leave blank if cron start not needed.';
-    document.getElementById('stack-stop-cron-hint').textContent = 'Leave blank if cron stop not needed.';
+// Preset dropdowns and their cron fields always agree: the matching preset, or
+// the placeholder for a custom or empty expression.
+var presetFields = {
+    'start_preset': 'start_cron',
+    'stop_preset': 'stop_cron',
+    'stack-start-preset': 'stack-start-cron',
+    'stack-stop-preset': 'stack-stop-cron'
+};
+
+function syncPreset(presetId) {
+    var sel = document.getElementById(presetId);
+    var cron = document.getElementById(presetFields[presetId]).value.trim().replace(/\s+/g, ' ');
+    sel.value = cron;
+    if (sel.selectedIndex < 0) sel.selectedIndex = 0;
 }
 
-// Container mode: preset dropdowns
-document.getElementById('start_preset').addEventListener('change', function() {
-    if (this.value) document.getElementById('start_cron').value = this.value;
-});
-document.getElementById('stop_preset').addEventListener('change', function() {
-    if (this.value) document.getElementById('stop_cron').value = this.value;
-});
+function syncPresets() { Object.keys(presetFields).forEach(syncPreset); }
 
-// Stack mode: preset dropdowns
-document.getElementById('stack-start-preset').addEventListener('change', function() {
-    if (this.value) document.getElementById('stack-start-cron').value = this.value;
-});
-document.getElementById('stack-stop-preset').addEventListener('change', function() {
-    if (this.value) document.getElementById('stack-stop-cron').value = this.value;
+Object.keys(presetFields).forEach(function(presetId) {
+    var cron = document.getElementById(presetFields[presetId]);
+    document.getElementById(presetId).addEventListener('change', function() { cron.value = this.value; });
+    cron.addEventListener('input', function() { syncPreset(presetId); });
 });
 
 // Load presets into all dropdowns
@@ -409,7 +387,7 @@ fetch('/api/presets')
             if (!categories[p.category]) categories[p.category] = [];
             categories[p.category].push(p);
         });
-        ['start_preset', 'stop_preset', 'stack-start-preset', 'stack-stop-preset'].forEach(function(selId) {
+        Object.keys(presetFields).forEach(function(selId) {
             var sel = document.getElementById(selId);
             if (!sel) return;
             Object.keys(categories).sort().forEach(function(cat) {
@@ -425,6 +403,7 @@ fetch('/api/presets')
             });
             sortSelectOptions(sel);
         });
+        syncPresets(); // an edit may have been opened before presets arrived
     });
 
 // Load containers for stack dropdown
@@ -519,10 +498,6 @@ var editingScheduleId = null;
 var editingStackId = null;
 
 function cancelScheduleDialog() {
-    editingScheduleId = null;
-    editingStackId = null;
-    document.getElementById('schedule-submit-btn').textContent = 'Create Schedule';
-    document.getElementById('stack-submit-btn').textContent = 'Create Stack Schedule';
     document.getElementById('schedule-dialog').close();
 }
 
@@ -530,10 +505,8 @@ function editSchedule(id) {
     fetch('/api/schedules').then(function(r) { return r.json(); }).then(function(schedules) {
         var s = schedules.find(function(x) { return x.id === id; });
         if (!s) return;
-        editingScheduleId = id;
-        editingStackId = null;
         switchMode('container');
-        clearContainerFields();
+        editingScheduleId = id;
         document.getElementById('schedule-submit-btn').textContent = 'Update Schedule';
         var sel = document.getElementById('container_name');
         for (var i = 0; i < sel.options.length; i++) {
@@ -542,6 +515,7 @@ function editSchedule(id) {
         document.getElementById('display_name').value = s.display_name || '';
         document.getElementById('start_cron').value = s.start_cron || '';
         document.getElementById('stop_cron').value = s.stop_cron || '';
+        syncPresets();
         document.getElementById('on_demand_enabled').checked = s.on_demand_enabled;
         document.getElementById('on_demand_url').value = s.on_demand_url || '';
         document.getElementById('startup_delay_sec').value = s.startup_delay_sec || 0;
@@ -563,10 +537,8 @@ function editStack(id) {
     fetch('/api/stacks').then(function(r) { return r.json(); }).then(function(stacks) {
         var s = stacks.find(function(x) { return x.id === id; });
         if (!s) return;
-        editingStackId = id;
-        editingScheduleId = null;
         switchMode('stack');
-        clearStackFields();
+        editingStackId = id;
         document.getElementById('stack-submit-btn').textContent = 'Update Stack Schedule';
         var sel = document.getElementById('stack-name');
         for (var i = 0; i < sel.options.length; i++) {
@@ -575,6 +547,7 @@ function editStack(id) {
         document.getElementById('stack-display-name').value = s.display_name || '';
         document.getElementById('stack-start-cron').value = s.start_cron || '';
         document.getElementById('stack-stop-cron').value = s.stop_cron || '';
+        syncPresets();
         document.getElementById('stack-on-demand').checked = s.on_demand_enabled;
         document.getElementById('stack-on-demand-url').value = s.on_demand_url || '';
         document.getElementById('stack-startup-delay').value = s.startup_delay_sec || 0;
@@ -757,5 +730,7 @@ function setupBulk(barId, tableId, searchId) {
 }
 setupBulk('bulk-bar-containers', 'schedule-table', 'schedule-search');
 setupBulk('bulk-bar-stacks', 'stack-table', 'stack-search');
+
+if (currentMode === 'stack') openCreateDialog(); // /schedules?mode=stack
 </script>
 {{end}}

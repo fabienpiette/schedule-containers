@@ -397,6 +397,17 @@ small { color: var(--text-secondary); }
     width: 100%;
 }
 
+/* showModal() centres with margin:auto, which the global reset removes.
+   Browsers also give <dialog> black text instead of the inherited colour. */
+dialog.dialog-card {
+    margin: auto;
+    color: var(--text-primary);
+    max-width: min(400px, calc(100vw - 2rem));
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+}
+dialog.dialog-card::backdrop { background: rgba(0, 0, 0, 0.6); }
+
 .dialog-title {
     color: var(--danger);
     font-size: 1.1rem;

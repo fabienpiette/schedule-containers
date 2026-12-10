@@ -154,6 +154,8 @@
         }
         function sortSelectOptions(selectEl){
             if(!selectEl)return;
+            // Re-adding options makes Firefox select another one: restore it below.
+            var selected=selectEl.options[selectEl.selectedIndex]||selectEl.options[0];
             var placeholder=[];
             var groups={};
             var loose=[];
@@ -183,6 +185,7 @@
                 selectEl.appendChild(group);
             });
             loose.forEach(function(opt){selectEl.appendChild(opt);});
+            if(selected)selected.selected=true;
         }
         document.body.addEventListener('htmx:afterRequest',function(evt){
             if(evt.detail&&evt.detail.xhr){
