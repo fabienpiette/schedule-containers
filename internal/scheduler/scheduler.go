@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -163,6 +164,25 @@ func ValidateCronExpression(expr string) error {
 	_, err := cron.ParseStandard(expr)
 	if err != nil {
 		return fmt.Errorf("invalid cron expression: %w", err)
+	}
+	return nil
+}
+
+// ValidateTagCrons checks a tag's crons: either side may be empty, but not
+// both, since such a tag would do nothing.
+func ValidateTagCrons(startCron, stopCron string) error {
+	if startCron == "" && stopCron == "" {
+		return errors.New("at least one of start_cron or stop_cron is required")
+	}
+	if startCron != "" {
+		if err := ValidateCronExpression(startCron); err != nil {
+			return fmt.Errorf("invalid start_cron: %w", err)
+		}
+	}
+	if stopCron != "" {
+		if err := ValidateCronExpression(stopCron); err != nil {
+			return fmt.Errorf("invalid stop_cron: %w", err)
+		}
 	}
 	return nil
 }

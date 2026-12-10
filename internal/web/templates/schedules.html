@@ -342,6 +342,7 @@ function switchMode(mode) {
 function resetForms() {
     editingScheduleId = null;
     editingStackId = null;
+    editingTagName = '';
     document.getElementById('schedule-submit-btn').textContent = 'Create Schedule';
     document.getElementById('stack-submit-btn').textContent = 'Create Stack Schedule';
     document.getElementById('schedule-form').reset();
@@ -354,58 +355,12 @@ function resetForms() {
     syncPresets();
 }
 
-// Preset dropdowns and their cron fields always agree: the matching preset, or
-// the placeholder for a custom or empty expression.
-var presetFields = {
+var syncPresets = setupPresets({
     'start_preset': 'start_cron',
     'stop_preset': 'stop_cron',
     'stack-start-preset': 'stack-start-cron',
     'stack-stop-preset': 'stack-stop-cron'
-};
-
-function syncPreset(presetId) {
-    function norm(expr) { return expr.trim().replace(/\s+/g, ' '); }
-    var sel = document.getElementById(presetId);
-    var cron = norm(document.getElementById(presetFields[presetId]).value);
-    var match = Array.from(sel.options).findIndex(function(opt) { return norm(opt.value) === cron; });
-    sel.selectedIndex = Math.max(match, 0); // 0 is the placeholder
-}
-
-function syncPresets() { Object.keys(presetFields).forEach(syncPreset); }
-
-Object.keys(presetFields).forEach(function(presetId) {
-    var cron = document.getElementById(presetFields[presetId]);
-    document.getElementById(presetId).addEventListener('change', function() { cron.value = this.value; });
-    cron.addEventListener('input', function() { syncPreset(presetId); });
 });
-
-// Load presets into all dropdowns
-fetch('/api/presets')
-    .then(function(r) { return r.json(); })
-    .then(function(presets) {
-        var categories = {};
-        presets.forEach(function(p) {
-            if (!categories[p.category]) categories[p.category] = [];
-            categories[p.category].push(p);
-        });
-        Object.keys(presetFields).forEach(function(selId) {
-            var sel = document.getElementById(selId);
-            if (!sel) return;
-            Object.keys(categories).sort().forEach(function(cat) {
-                var group = document.createElement('optgroup');
-                group.label = cat;
-                categories[cat].sort(function(a,b){return a.label.localeCompare(b.label);}).forEach(function(p) {
-                    var opt = document.createElement('option');
-                    opt.value = p.expression;
-                    opt.textContent = p.label;
-                    group.appendChild(opt);
-                });
-                if (group.children.length > 0) sel.appendChild(group);
-            });
-            sortSelectOptions(sel);
-        });
-        syncPresets(); // an edit may have been opened before presets arrived
-    });
 
 // Load containers for stack dropdown
 fetch('/api/containers')
@@ -457,30 +412,25 @@ document.getElementById('stack-name').addEventListener('change', function() {
     }
 });
 
-// Container mode: on-demand toggle
-document.getElementById('on_demand_enabled').addEventListener('change', function() {
-    var onDemandFields = document.getElementById('ondemand-fields');
-    var panel = document.getElementById('ondemand-panel');
-    var startCron = document.getElementById('start_cron');
-    var stopCron = document.getElementById('stop_cron');
-    var startHint = document.getElementById('start-cron-hint');
-    var stopHint = document.getElementById('stop-cron-hint');
-    if (this.checked) {
-        onDemandFields.classList.add('expanded');
-        panel.classList.add('is-enabled');
-        startCron.removeAttribute('required');
-        stopCron.removeAttribute('required');
-        startHint.textContent = 'Optional when wake-on-access is enabled. Leave empty for on-demand only.';
-        stopHint.textContent = 'Optional when wake-on-access is enabled. Sets a safety-net stop time.';
-    } else {
-        onDemandFields.classList.remove('expanded');
-        panel.classList.remove('is-enabled');
-        startCron.setAttribute('required', '');
-        stopCron.setAttribute('required', '');
-        startHint.textContent = 'Standard 5-field format: min hour day month weekday';
-        stopHint.textContent = 'Standard 5-field format: min hour day month weekday';
-    }
-});
+// Container mode: which cron fields are required or editable depends on
+// wake-on-access, and on whether the schedule comes from a tag.
+function updateCronFields() {
+    var onDemand = document.getElementById('on_demand_enabled').checked;
+    document.getElementById('ondemand-fields').classList.toggle('expanded', onDemand);
+    document.getElementById('ondemand-panel').classList.toggle('is-enabled', onDemand);
+    ['start', 'stop'].forEach(function(side) {
+        var cron = document.getElementById(side + '_cron');
+        cron.required = !onDemand && !editingTagName;
+        cron.readOnly = !!editingTagName;
+        document.getElementById(side + '_preset').disabled = !!editingTagName;
+        var hint = 'Standard 5-field format: min hour day month weekday';
+        if (editingTagName) hint = 'Set by the tag "' + editingTagName + '". Edit the tag to change it.';
+        else if (onDemand && side === 'start') hint = 'Optional when wake-on-access is enabled. Leave empty for on-demand only.';
+        else if (onDemand) hint = 'Optional when wake-on-access is enabled. Sets a safety-net stop time.';
+        document.getElementById(side + '-cron-hint').textContent = hint;
+    });
+}
+document.getElementById('on_demand_enabled').addEventListener('change', updateCronFields);
 
 // Stack mode: on-demand toggle
 document.getElementById('stack-on-demand').addEventListener('change', function() {
@@ -497,6 +447,7 @@ document.getElementById('stack-on-demand').addEventListener('change', function()
 
 var editingScheduleId = null;
 var editingStackId = null;
+var editingTagName = ''; // tag the edited schedule comes from, if any
 
 function cancelScheduleDialog() {
     document.getElementById('schedule-dialog').close();
@@ -522,14 +473,8 @@ function editSchedule(id) {
         document.getElementById('startup_delay_sec').value = s.startup_delay_sec || 0;
         document.getElementById('idle_timeout_sec').value = s.idle_timeout_sec || 0;
         document.getElementById('enabled').checked = s.enabled;
-        if (s.on_demand_enabled) {
-            document.getElementById('ondemand-fields').classList.add('expanded');
-            document.getElementById('ondemand-panel').classList.add('is-enabled');
-            document.getElementById('start_cron').removeAttribute('required');
-            document.getElementById('stop_cron').removeAttribute('required');
-            document.getElementById('start-cron-hint').textContent = 'Optional when wake-on-access is enabled.';
-            document.getElementById('stop-cron-hint').textContent = 'Optional when wake-on-access is enabled.';
-        }
+        editingTagName = s.tag_name || '';
+        updateCronFields();
         document.getElementById('schedule-dialog').showModal();
     });
 }

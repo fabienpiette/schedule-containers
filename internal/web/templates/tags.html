@@ -3,11 +3,11 @@
 {{define "content"}}
 <h1>Tags</h1>
 
-<button class="btn-primary" onclick="document.getElementById('tag-dialog').showModal()">Create Tag</button>
+<button class="btn-primary" onclick="openTagDialog(null)">Create Tag</button>
 
 <dialog id="tag-dialog" class="dialog-card">
-  <form id="tag-form">
-    <h2>Create Tag</h2>
+  <form id="tag-form" autocomplete="off">
+    <h2 id="tag-dialog-title">Create Tag</h2>
     <div class="form-group">
         <label for="name">Name</label>
         <input type="text" name="name" id="name" class="form-input" placeholder="e.g. business-hours" required>
@@ -17,18 +17,18 @@
             <option value="">-- Select a preset or type custom --</option>
         </select>
         <label for="start_cron">Start Cron Expression</label>
-        <input type="text" name="start_cron" id="start_cron" class="form-input" placeholder="0 8 * * 1-5" required>
-        <small>Standard 5-field format: min hour day month weekday</small>
+        <input type="text" name="start_cron" id="start_cron" class="form-input" placeholder="0 8 * * 1-5">
+        <small>Leave empty for a tag that only stops containers.</small>
 
         <label for="stop_preset">Stop Cron Preset</label>
         <select id="stop_preset" class="form-select">
             <option value="">-- Select a preset or type custom --</option>
         </select>
         <label for="stop_cron">Stop Cron Expression</label>
-        <input type="text" name="stop_cron" id="stop_cron" class="form-input" placeholder="0 18 * * 1-5" required>
-        <small>Standard 5-field format: min hour day month weekday</small>
+        <input type="text" name="stop_cron" id="stop_cron" class="form-input" placeholder="0 18 * * 1-5">
+        <small>Leave empty for a tag that only starts containers.</small>
 
-        <button type="submit" class="btn-primary">Create Tag</button>
+        <button type="submit" class="btn-primary" id="tag-submit-btn">Create Tag</button>
         <button type="button" class="btn-ghost" onclick="document.getElementById('tag-dialog').close()">Cancel</button>
     </div>
   </form>
@@ -59,62 +59,57 @@
 
 {{define "scripts"}}
 <script>
-document.getElementById('start_preset').addEventListener('change', function() {
-    if (this.value) {
-        document.getElementById('start_cron').value = this.value;
-    }
-});
-document.getElementById('stop_preset').addEventListener('change', function() {
-    if (this.value) {
-        document.getElementById('stop_cron').value = this.value;
-    }
-});
+var syncPresets = setupPresets({'start_preset': 'start_cron', 'stop_preset': 'stop_cron'});
+var editingTag = null;
 
-fetch('/api/presets')
-    .then(function(r) { return r.json(); })
-    .then(function(presets) {
-        var categories = {};
-        presets.forEach(function(p) {
-            if (!categories[p.category]) categories[p.category] = [];
-            categories[p.category].push(p);
-        });
-        ['start_preset', 'stop_preset'].forEach(function(selId) {
-            var sel = document.getElementById(selId);
-            Object.keys(categories).sort().forEach(function(cat) {
-                var group = document.createElement('optgroup');
-                group.label = cat;
-                categories[cat].sort(function(a,b){return a.label.localeCompare(b.label);}).forEach(function(p) {
-                    var opt = document.createElement('option');
-                    opt.value = p.expression;
-                    opt.textContent = p.label;
-                    group.appendChild(opt);
-                });
-                if (group.children.length > 0) sel.appendChild(group);
-            });
-        });
-    });
+// Open the dialog blank, or filled with the tag to edit.
+function openTagDialog(tag) {
+    editingTag = tag;
+    var form = document.getElementById('tag-form');
+    form.reset();
+    if (tag) {
+        form.elements.name.value = tag.name;
+        form.elements.start_cron.value = tag.start_cron;
+        form.elements.stop_cron.value = tag.stop_cron;
+    }
+    syncPresets();
+    document.getElementById('tag-dialog-title').textContent = tag ? 'Edit Tag' : 'Create Tag';
+    document.getElementById('tag-submit-btn').textContent = tag ? 'Update Tag' : 'Create Tag';
+    document.getElementById('tag-dialog').showModal();
+}
+
+function editTag(id) {
+    fetch('/api/tags/' + id).then(function(r) {
+        if (!r.ok) return r.text().then(function(t) { throw new Error(t); });
+        return r.json();
+    }).then(openTagDialog).catch(function(err) { showToast(err.message, 'error'); });
+}
 
 document.getElementById('tag-form').addEventListener('submit', function(e) {
     e.preventDefault();
-    var form = e.target;
+    var fields = e.target.elements;
     var data = {
-        name: form.name.value,
-        start_cron: form.start_cron.value,
-        stop_cron: form.stop_cron.value,
-        enabled: true
+        name: fields.name.value,
+        start_cron: fields.start_cron.value.trim(),
+        stop_cron: fields.stop_cron.value.trim(),
+        enabled: editingTag ? editingTag.enabled : true
     };
-    fetch('/api/tags', {
-        method: 'POST',
+    if (!data.start_cron && !data.stop_cron) {
+        showToast('Set a start cron, a stop cron, or both', 'error');
+        return;
+    }
+    var updating = !!editingTag;
+    fetch(updating ? '/api/tags/' + editingTag.id : '/api/tags', {
+        method: updating ? 'PUT' : 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(data)
     }).then(function(r) {
-        if (r.ok) {
-            showToast('Tag created');
-            document.getElementById('tag-dialog').close();
-            htmx.trigger('#tag-tbody', 'refreshList');
-        } else {
-            return r.text().then(function(t) { throw new Error(t); });
-        }
+        if (!r.ok) return r.text().then(function(t) { throw new Error(t); });
+        document.getElementById('tag-dialog').close();
+        // With no tags yet the page has no table to refresh.
+        if (!document.getElementById('tag-tbody')) { location.reload(); return; }
+        showToast(updating ? 'Tag updated' : 'Tag created');
+        htmx.trigger('#tag-tbody', 'refreshList');
     }).catch(function(err) {
         showToast(err.message, 'error');
     });

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -56,15 +57,15 @@ var tagListCmd = &cobra.Command{
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 		fmt.Fprintln(w, "ID\tNAME\tSTART\tSTOP\tENABLED")
 		for _, t := range tags {
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%v\n", t.ID[:8], t.Name, t.StartCron, t.StopCron, t.Enabled)
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%v\n", t.ID[:8], t.Name, cmp.Or(t.StartCron, "-"), cmp.Or(t.StopCron, "-"), t.Enabled)
 		}
 		w.Flush()
 	},
 }
 
 var tagAddCmd = &cobra.Command{
-	Use:   "add <name> --start <cron> --stop <cron>",
-	Short: "Create a tag",
+	Use:   "add <name> [--start <cron>] [--stop <cron>]",
+	Short: "Create a tag (with a start cron, a stop cron, or both)",
 	Args:  cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		cfg, err := config.Load()
@@ -76,17 +77,12 @@ var tagAddCmd = &cobra.Command{
 		startCron, _ := cmd.Flags().GetString("start")
 		stopCron, _ := cmd.Flags().GetString("stop")
 
-		if startCron == "" || stopCron == "" {
-			fmt.Fprintln(os.Stderr, "both --start and --stop cron expressions are required")
+		if startCron == "" && stopCron == "" {
+			fmt.Fprintln(os.Stderr, "at least one of --start or --stop is required")
 			os.Exit(1)
 		}
-
-		if err := scheduler.ValidateCronExpression(startCron); err != nil {
-			fmt.Fprintf(os.Stderr, "invalid start cron expression: %v\n", err)
-			os.Exit(1)
-		}
-		if err := scheduler.ValidateCronExpression(stopCron); err != nil {
-			fmt.Fprintf(os.Stderr, "invalid stop cron expression: %v\n", err)
+		if err := scheduler.ValidateTagCrons(startCron, stopCron); err != nil {
+			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 

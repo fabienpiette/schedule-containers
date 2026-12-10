@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -56,7 +57,7 @@ var scheduleListCmd = &cobra.Command{
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 		fmt.Fprintln(w, "ID\tCONTAINER\tSTART\tSTOP\tENABLED")
 		for _, s := range schedules {
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%v\n", s.ID[:8], s.ContainerName, s.StartCron, s.StopCron, s.Enabled)
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%v\n", s.ID[:8], s.ContainerName, cmp.Or(s.StartCron, "-"), cmp.Or(s.StopCron, "-"), s.Enabled)
 		}
 		w.Flush()
 	},
