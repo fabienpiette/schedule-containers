@@ -14,9 +14,12 @@ import (
 	"github.com/fabienpiette/schedule-containers/internal/store"
 )
 
+// sendFunc sends a request as an admin through the real router.
+type sendFunc func(ctx context.Context, method, path, body string) *httptest.ResponseRecorder
+
 // serverWithAdmin returns a test server on a database file the test can reach,
 // and a function sending requests through the real router as an admin.
-func serverWithAdmin(t *testing.T) (*Server, *mockSchedulerService, *spyOnDemand, string, func(ctx context.Context, method, path, body string) *httptest.ResponseRecorder) {
+func serverWithAdmin(t *testing.T) (*Server, *mockSchedulerService, *spyOnDemand, string, sendFunc) {
 	t.Helper()
 	srv, mock, spy := setupTestServerWithOnDemand(t)
 	path := filepath.Join(t.TempDir(), "test.db")
@@ -145,5 +148,43 @@ func TestDeletingTagStopsOnDemandTracking(t *testing.T) {
 	}
 	if w := send(ctx, http.MethodDelete, "/api/tags/"+tag.ID, ""); w.Code != http.StatusNotFound {
 		t.Errorf("deleting an unknown tag: got %d, want 404", w.Code)
+	}
+}
+
+// TestOnDemandTrackingMovesToRemainingSchedule: tracking is kept per container,
+// so when one of two wake-on-access schedules goes away, the other must be
+// tracked instead. With none left, tracking just stops.
+func TestOnDemandTrackingMovesToRemainingSchedule(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name string
+		drop func(send sendFunc, tagID, schedID string)
+	}{
+		{"delete tag", func(send sendFunc, tagID, _ string) {
+			send(ctx, http.MethodDelete, "/api/tags/"+tagID, "")
+		}},
+		{"remove tag from container", func(send sendFunc, tagID, _ string) {
+			send(ctx, http.MethodDelete, "/api/tags/"+tagID+"/containers/app", "")
+		}},
+		{"delete schedule", func(send sendFunc, _, schedID string) {
+			send(ctx, http.MethodDelete, "/api/schedules/"+schedID, "")
+		}},
+		{"turn off wake-on-access", func(send sendFunc, _, schedID string) {
+			send(ctx, http.MethodPut, "/api/schedules/"+schedID, `{"container_name":"app","stop_cron":"0 18 * * *","enabled":true}`)
+		}},
+	} {
+		srv, _, spy, _, send := serverWithAdmin(t)
+		tag, _ := srv.store.CreateTag(ctx, &models.Tag{Name: "t", StopCron: "0 18 * * *", Enabled: true})
+		tagged, _ := srv.store.CreateSchedule(ctx, &models.Schedule{ContainerName: "app", StopCron: "0 18 * * *", Enabled: true, TagID: &tag.ID, OnDemandEnabled: true, OnDemandURL: "http://x"})
+		other, _ := srv.store.CreateSchedule(ctx, &models.Schedule{ContainerName: "app", Enabled: true, OnDemandEnabled: true, OnDemandURL: "http://y"})
+
+		tc.drop(send, tag.ID, tagged.ID)
+		if len(spy.unwatched) != 1 || len(spy.watched) != 1 || spy.watched[0] != other.ID {
+			t.Errorf("%s: unwatched %v, watched %v; want the other schedule %s tracked", tc.name, spy.unwatched, spy.watched, other.ID)
+		}
+		send(ctx, http.MethodDelete, "/api/schedules/"+other.ID, "")
+		if len(spy.unwatched) != 2 || len(spy.watched) != 1 {
+			t.Errorf("%s, then delete the other: unwatched %v, watched %v; want tracking stopped", tc.name, spy.unwatched, spy.watched)
+		}
 	}
 }

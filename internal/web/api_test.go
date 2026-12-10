@@ -112,6 +112,7 @@ type mockSchedulerService struct {
 // StackOnDemandService that records which containers/stacks were
 // unwatched, added or removed.
 type spyOnDemand struct {
+	watched       []string // schedule IDs
 	unwatched     []string
 	stacksAdded   []string
 	stacksRemoved []string
@@ -123,7 +124,7 @@ func (s *spyOnDemand) WakeContainer(ctx context.Context, containerName string) (
 func (s *spyOnDemand) CheckHealth(ctx context.Context, containerName string) (*ondemand.HealthResult, error) {
 	return nil, nil
 }
-func (s *spyOnDemand) Watch(schedule *models.Schedule) {}
+func (s *spyOnDemand) Watch(schedule *models.Schedule) { s.watched = append(s.watched, schedule.ID) }
 func (s *spyOnDemand) Unwatch(containerName string)    { s.unwatched = append(s.unwatched, containerName) }
 func (s *spyOnDemand) AddStack(stack *models.Stack)    { s.stacksAdded = append(s.stacksAdded, stack.ID) }
 func (s *spyOnDemand) RemoveStack(stackID string)      { s.stacksRemoved = append(s.stacksRemoved, stackID) }

@@ -232,7 +232,11 @@ func (s *Server) apiUpdateSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if existing.OnDemandEnabled {
-		s.ondemand.Unwatch(existing.ContainerName)
+		if updated.OnDemandEnabled && updated.ContainerName == existing.ContainerName {
+			s.ondemand.Unwatch(existing.ContainerName)
+		} else {
+			s.releaseOnDemand(r.Context(), existing.ContainerName)
+		}
 	}
 	if updated.OnDemandEnabled {
 		s.ondemand.Watch(updated)

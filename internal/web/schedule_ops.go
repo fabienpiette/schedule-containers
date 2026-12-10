@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -21,6 +22,19 @@ var errNotFound = errors.New("not found")
 // Deletes go to the store first: if that fails the entry is still listed, so its
 // cron jobs must keep running.
 
+// releaseOnDemand stops tracking a container after one of its wake-on-access
+// schedules is gone. Tracking is per container, so if another schedule still
+// needs it, that one takes over.
+func (s *Server) releaseOnDemand(ctx context.Context, containerName string) {
+	s.ondemand.Unwatch(containerName)
+	remaining, err := s.store.GetOnDemandSchedule(ctx, containerName)
+	if err == nil {
+		s.ondemand.Watch(remaining)
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		slog.Error("failed to look up remaining on-demand schedule", "container", containerName, "error", err)
+	}
+}
+
 // deleteScheduleByID removes a container schedule and everything that runs
 // on its behalf: its cron jobs and, if on-demand, its idle tracker.
 func (s *Server) deleteScheduleByID(ctx context.Context, id string) error {
@@ -33,7 +47,7 @@ func (s *Server) deleteScheduleByID(ctx context.Context, id string) error {
 	}
 	s.scheduler.RemoveSchedule(id)
 	if schedule.OnDemandEnabled {
-		s.ondemand.Unwatch(schedule.ContainerName)
+		s.releaseOnDemand(ctx, schedule.ContainerName)
 	}
 	return nil
 }
@@ -87,7 +101,7 @@ func (s *Server) deleteTagByID(ctx context.Context, id string) error {
 	for _, sched := range schedules {
 		s.scheduler.RemoveSchedule(sched.ID)
 		if sched.OnDemandEnabled {
-			s.ondemand.Unwatch(sched.ContainerName)
+			s.releaseOnDemand(ctx, sched.ContainerName)
 		}
 	}
 	return nil
