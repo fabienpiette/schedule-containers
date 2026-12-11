@@ -61,6 +61,13 @@ func (s *Server) requireRole(min models.Role) func(http.Handler) http.Handler {
 }
 
 func (s *Server) denyAccess(w http.ResponseWriter, r *http.Request, status int) {
+	// htmx follows a normal redirect by itself and takes the login page for a
+	// successful answer. HX-Redirect makes it load the page instead.
+	if status == http.StatusUnauthorized && r.Header.Get("HX-Request") == "true" {
+		w.Header().Set("HX-Redirect", "/login")
+		http.Error(w, "unauthorized", status)
+		return
+	}
 	if wantsHTML(r) {
 		if status == http.StatusUnauthorized {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)

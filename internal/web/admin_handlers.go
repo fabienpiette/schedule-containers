@@ -4,7 +4,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/fabienpiette/schedule-containers/internal/auth"
 	"github.com/fabienpiette/schedule-containers/internal/models"
@@ -16,7 +18,6 @@ type adminUsersData struct {
 	Title     string
 	Users     []*models.User
 	OIDCUsers []*models.User
-	Error     string
 }
 
 func oidcOnlyUsers(users []*models.User) []*models.User {
@@ -49,13 +50,7 @@ func (s *Server) handleAdminCreateUser(w http.ResponseWriter, r *http.Request) {
 	role := models.Role(r.FormValue("role"))
 
 	if username == "" || password == "" {
-		users, _ := s.store.ListUsers(r.Context())
-		w.WriteHeader(http.StatusUnprocessableEntity)
-		_ = s.templates["admin_users.html"].ExecuteTemplate(w, "users-table", adminUsersData{
-			Users:     users,
-			OIDCUsers: oidcOnlyUsers(users),
-			Error:     "Username and password are required",
-		})
+		http.Error(w, "Username and password are required", http.StatusUnprocessableEntity)
 		return
 	}
 
@@ -74,13 +69,12 @@ func (s *Server) handleAdminCreateUser(w http.ResponseWriter, r *http.Request) {
 		PasswordHash: hash,
 		Role:         role,
 	}); err != nil {
-		users, _ := s.store.ListUsers(r.Context())
-		w.WriteHeader(http.StatusUnprocessableEntity)
-		_ = s.templates["admin_users.html"].ExecuteTemplate(w, "users-table", adminUsersData{
-			Users:     users,
-			OIDCUsers: oidcOnlyUsers(users),
-			Error:     "Username already exists",
-		})
+		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+			http.Error(w, "Username already exists", http.StatusUnprocessableEntity)
+			return
+		}
+		slog.Error("failed to create user", "error", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 
