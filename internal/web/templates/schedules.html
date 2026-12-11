@@ -109,6 +109,7 @@
           <input type="checkbox" name="enabled" id="enabled" checked>
           <span>Enabled</span>
       </label>
+      <small id="enabled-hint" hidden>Only for the container's own schedule. Picked tags are applied as they are, enabled or disabled.</small>
 
       <button type="submit" class="btn-primary" id="schedule-submit-btn">Create Schedule</button>
       <button type="button" class="btn-ghost" onclick="cancelScheduleDialog()">Cancel</button>
@@ -502,6 +503,7 @@ function updateCronFields() {
     var nothingSet = !editingScheduleId && !onDemand && !hasTags && !hasCron;
     document.getElementById('start_cron').setCustomValidity(nothingSet
         ? 'Set a start and a stop cron, enable wake-on-access, or pick at least one tag.' : '');
+    document.getElementById('enabled-hint').hidden = !hasTags;
     document.getElementById('ondemand-fields').classList.toggle('expanded', onDemand);
     document.getElementById('ondemand-panel').classList.toggle('is-enabled', onDemand);
     ['start', 'stop'].forEach(function(side) {
