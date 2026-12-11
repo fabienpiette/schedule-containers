@@ -425,7 +425,7 @@ document.getElementById('stack-name').addEventListener('change', function() {
 // Container mode, create only: tags to apply next to, or instead of, the
 // container's own schedule.
 var allTags = [];
-var appliedTags = {}; // container name -> {tag id: true}
+var appliedTags = Object.create(null); // container name -> {tag id: true}; no prototype, as a name can be 'constructor'
 var tagsError = '';
 
 function getJSON(url) {
@@ -439,7 +439,7 @@ function getJSON(url) {
 function loadTagPicker() {
     Promise.all([getJSON('/api/tags'), getJSON('/api/schedules')]).then(function(res) {
         allTags = (res[0] || []).sort(function(a, b) { return a.name.localeCompare(b.name); });
-        appliedTags = {};
+        appliedTags = Object.create(null);
         (res[1] || []).forEach(function(s) {
             if (s.tag_id) (appliedTags[s.container_name] = appliedTags[s.container_name] || {})[s.tag_id] = true;
         });
@@ -613,11 +613,13 @@ function editStack(id) {
 document.getElementById('schedule-form').addEventListener('submit', function(e) {
     e.preventDefault();
     var form = e.target;
+    // The server refuses any change to a tag's crons, even to its spaces.
+    function cron(field) { return editingTagName ? field.value : field.value.trim(); }
     var data = {
         container_name: form.container_name.value,
         display_name: form.display_name.value,
-        start_cron: form.start_cron.value.trim(),
-        stop_cron: form.stop_cron.value.trim(),
+        start_cron: cron(form.start_cron),
+        stop_cron: cron(form.stop_cron),
         enabled: form.enabled.checked,
         on_demand_enabled: form.on_demand_enabled.checked,
         on_demand_url: form.on_demand_url.value,
