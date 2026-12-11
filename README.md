@@ -39,7 +39,7 @@ docker compose up -d
 
 ## Install
 
-**Prerequisites:** Docker (runtime), Go 1.25+ (build from source)
+**Prerequisites:** Docker (runtime), Go 1.26+ (build from source)
 
 ### Docker (recommended)
 
