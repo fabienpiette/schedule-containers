@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/fabienpiette/schedule-containers/internal/models"
 )
 
 // TestAdminCreateUserErrors: a refused create answers with the message alone,
@@ -36,4 +38,20 @@ func TestAdminCreateUserErrors(t *testing.T) {
 
 	srv.store.Close()
 	check("database failure", create("eve", "secret"), http.StatusInternalServerError, "internal error")
+}
+
+// TestExpiredSessionSendsHtmxToLogin: htmx follows a plain redirect by itself
+// and would treat the login page as a successful answer.
+func TestExpiredSessionSendsHtmxToLogin(t *testing.T) {
+	srv, _ := setupTestServer(t)
+	if _, err := srv.store.CreateUser(t.Context(), &models.User{Username: "admin", PasswordHash: "x", Role: models.RoleAdmin}); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/admin/users", nil)
+	req.Header.Set("HX-Request", "true")
+	w := httptest.NewRecorder()
+	srv.httpServer.Handler.ServeHTTP(w, req)
+	if w.Code != http.StatusUnauthorized || w.Header().Get("HX-Redirect") != "/login" {
+		t.Errorf("got %d, HX-Redirect %q; want 401 and /login", w.Code, w.Header().Get("HX-Redirect"))
+	}
 }
