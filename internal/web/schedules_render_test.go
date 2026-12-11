@@ -200,3 +200,32 @@ func TestRowsShowPlaceholderForMissingCron(t *testing.T) {
 		}
 	}
 }
+
+// TestScheduleDialogHasTagPicker guards the tag picker: it belongs to the
+// container form, not the stack form, since tags only apply to containers.
+func TestScheduleDialogHasTagPicker(t *testing.T) {
+	tmpl := template.Must(template.New("").Funcs(templateFuncs).ParseFS(embeddedFS,
+		"templates/layout.html", "templates/partials.html", "templates/schedules.html",
+	))
+	var buf bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&buf, "content", SchedulesData{
+		PageBase: PageBase{CurrentUser: &models.User{Role: models.RoleAdmin}},
+	}); err != nil {
+		t.Fatalf("render schedules content: %v", err)
+	}
+	out := buf.String()
+
+	last := -1
+	for _, want := range []string{
+		`id="schedule-form"`, `id="container_name"`, `id="tag-picker"`, `id="start_cron"`, `id="stack-form"`,
+	} {
+		pos := strings.Index(out, want)
+		if pos <= last {
+			t.Fatalf("%s missing or out of order", want)
+		}
+		last = pos
+	}
+	if n := strings.Count(out, `id="tag-picker"`); n != 1 {
+		t.Errorf("want one tag picker, got %d", n)
+	}
+}
