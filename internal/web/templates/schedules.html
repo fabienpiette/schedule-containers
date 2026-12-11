@@ -34,6 +34,12 @@
             <option value="">Select a container...</option>
         </select>
 
+      <div id="tag-picker" class="tag-picker" role="group" aria-labelledby="tag-picker-label">
+          <span id="tag-picker-label" class="tag-picker-label">Tags</span>
+          <div id="tag-options" class="tag-options"></div>
+          <small id="tag-picker-hint"></small>
+      </div>
+
       <label for="display_name">Display Name</label>
       <input type="text" name="display_name" id="display_name" class="form-input">
 
@@ -327,6 +333,7 @@ function switchMode(mode) {
     var modeBtnContainer = document.getElementById('mode-container');
     var modeBtnStack = document.getElementById('mode-stack');
     if (mode === 'container') {
+        loadTagPicker();
         containerFields.classList.add('active');
         stackFields.classList.remove('active');
         modeBtnContainer.classList.add('active');
@@ -346,10 +353,13 @@ function resetForms() {
     document.getElementById('schedule-submit-btn').textContent = 'Create Schedule';
     document.getElementById('stack-submit-btn').textContent = 'Create Stack Schedule';
     document.getElementById('schedule-form').reset();
+    document.getElementById('tag-picker').hidden = false;
+    renderTagPicker();
     document.getElementById('stack-form').reset();
-    // reset() fires no change events: let the handlers update what depends on
-    // these fields (wake-on-access panels, hints, primary container list).
-    ['on_demand_enabled', 'stack-on-demand', 'stack-name'].forEach(function(id) {
+    // reset() fires no change events: update what depends on these fields
+    // (wake-on-access panels, hints, primary container list).
+    updateCronFields();
+    ['stack-on-demand', 'stack-name'].forEach(function(id) {
         document.getElementById(id).dispatchEvent(new Event('change'));
     });
     syncPresets();
@@ -412,25 +422,107 @@ document.getElementById('stack-name').addEventListener('change', function() {
     }
 });
 
+// Container mode, create only: tags to apply next to, or instead of, the
+// container's own schedule.
+var allTags = [];
+var appliedTags = {}; // container name -> {tag id: true}
+var tagsError = '';
+
+function getJSON(url) {
+    return fetch(url).then(function(r) {
+        if (!r.ok) return r.text().then(function(t) { throw new Error(t); });
+        return r.json();
+    });
+}
+
+// Read again each time the dialog opens: the page may be older than the tags.
+function loadTagPicker() {
+    Promise.all([getJSON('/api/tags'), getJSON('/api/schedules')]).then(function(res) {
+        allTags = (res[0] || []).sort(function(a, b) { return a.name.localeCompare(b.name); });
+        appliedTags = {};
+        (res[1] || []).forEach(function(s) {
+            if (s.tag_id) (appliedTags[s.container_name] = appliedTags[s.container_name] || {})[s.tag_id] = true;
+        });
+        tagsError = '';
+    }).catch(function() {
+        tagsError = 'Could not load the tags.';
+    }).then(function() {
+        renderTagPicker();
+        updateCronFields();
+    });
+}
+
+function pickedTags() {
+    if (editingScheduleId) return [];
+    return Array.from(document.querySelectorAll('#tag-options input:checked')).map(function(box) {
+        return {id: box.value, name: box.dataset.name};
+    });
+}
+
+// List the tags the chosen container doesn't have yet, keeping those ticked.
+function renderTagPicker() {
+    var container = document.getElementById('container_name').value;
+    var ticked = pickedTags().map(function(t) { return t.id; });
+    var available = !container ? [] : allTags.filter(function(t) {
+        return !(appliedTags[container] || {})[t.id];
+    });
+    var box = document.getElementById('tag-options');
+    box.textContent = '';
+    available.forEach(function(t) {
+        var label = document.createElement('label');
+        label.className = 'check-label';
+        label.title = [t.start_cron && 'Start: ' + t.start_cron, t.stop_cron && 'Stop: ' + t.stop_cron].filter(Boolean).join('\n');
+        var input = document.createElement('input');
+        input.type = 'checkbox';
+        input.value = t.id;
+        input.dataset.name = t.name;
+        input.checked = ticked.indexOf(t.id) !== -1;
+        label.appendChild(input);
+        label.appendChild(document.createTextNode(t.enabled ? t.name : t.name + ' (disabled)'));
+        box.appendChild(label);
+    });
+    var hint = 'Each tag brings its own crons. The fields below are for the container\'s own schedule, and optional once a tag is picked.';
+    if (tagsError) hint = tagsError;
+    else if (!allTags.length) hint = 'No tags yet. Create them on the Tags page.';
+    else if (!container) hint = 'Select a container to see its available tags.';
+    else if (!available.length) hint = 'This container already has every tag.';
+    document.getElementById('tag-picker-hint').textContent = hint;
+}
+
 // Container mode: which cron fields are required or editable depends on
-// wake-on-access, and on whether the schedule comes from a tag.
+// wake-on-access, on the tags picked, and on whether the schedule being edited
+// comes from a tag.
 function updateCronFields() {
     var onDemand = document.getElementById('on_demand_enabled').checked;
+    var hasTags = pickedTags().length > 0;
+    var hasCron = ['start_cron', 'stop_cron'].some(function(id) {
+        return document.getElementById(id).value.trim() !== '';
+    });
+    // A new schedule needs something to do; the container's own crons go in pairs.
+    var nothingSet = !editingScheduleId && !onDemand && !hasTags && !hasCron;
+    document.getElementById('start_cron').setCustomValidity(nothingSet
+        ? 'Set a start and a stop cron, enable wake-on-access, or pick at least one tag.' : '');
     document.getElementById('ondemand-fields').classList.toggle('expanded', onDemand);
     document.getElementById('ondemand-panel').classList.toggle('is-enabled', onDemand);
     ['start', 'stop'].forEach(function(side) {
         var cron = document.getElementById(side + '_cron');
-        cron.required = !onDemand && !editingTagName;
+        cron.required = !onDemand && !editingTagName && (!!editingScheduleId || hasCron);
         cron.readOnly = !!editingTagName;
         document.getElementById(side + '_preset').disabled = !!editingTagName;
         var hint = 'Standard 5-field format: min hour day month weekday';
         if (editingTagName) hint = 'Set by the tag "' + editingTagName + '". Edit the tag to change it.';
         else if (onDemand && side === 'start') hint = 'Optional when wake-on-access is enabled. Leave empty for on-demand only.';
         else if (onDemand) hint = 'Optional when wake-on-access is enabled. Sets a safety-net stop time.';
+        else if (hasTags) hint = 'Optional. Fill in both crons to also give the container its own schedule.';
         document.getElementById(side + '-cron-hint').textContent = hint;
     });
 }
-document.getElementById('on_demand_enabled').addEventListener('change', updateCronFields);
+document.getElementById('container_name').addEventListener('change', renderTagPicker);
+// Any field can change what is required. These run after the fields' own
+// handlers, so a preset has already filled its cron.
+['input', 'change'].forEach(function(type) {
+    document.getElementById('schedule-form').addEventListener(type, updateCronFields);
+});
 
 // Stack mode: on-demand toggle
 document.getElementById('stack-on-demand').addEventListener('change', function() {
@@ -459,6 +551,7 @@ function editSchedule(id) {
         if (!s) return;
         switchMode('container');
         editingScheduleId = id;
+        document.getElementById('tag-picker').hidden = true;
         document.getElementById('schedule-submit-btn').textContent = 'Update Schedule';
         var sel = document.getElementById('container_name');
         for (var i = 0; i < sel.options.length; i++) {
@@ -523,36 +616,71 @@ document.getElementById('schedule-form').addEventListener('submit', function(e) 
     var data = {
         container_name: form.container_name.value,
         display_name: form.display_name.value,
-        start_cron: form.start_cron.value,
-        stop_cron: form.stop_cron.value,
+        start_cron: form.start_cron.value.trim(),
+        stop_cron: form.stop_cron.value.trim(),
         enabled: form.enabled.checked,
         on_demand_enabled: form.on_demand_enabled.checked,
         on_demand_url: form.on_demand_url.value,
         startup_delay_sec: parseInt(form.startup_delay_sec.value) || 0,
         idle_timeout_sec: parseInt(form.idle_timeout_sec.value) || 0
     };
-    var url = '/api/schedules';
-    var method = 'POST';
-    if (editingScheduleId) {
-        url = '/api/schedules/' + editingScheduleId;
-        method = 'PUT';
+    var updating = editingScheduleId;
+    var tags = pickedTags();
+    var button = document.getElementById('schedule-submit-btn');
+    var done = [];
+    var saved = Promise.resolve();
+    button.disabled = true; // a second click would create it all twice
+
+    if (updating || data.start_cron || data.stop_cron || data.on_demand_enabled) {
+        saved = sendJSON(updating ? 'PUT' : 'POST', updating ? '/api/schedules/' + updating : '/api/schedules', data)
+            .then(function() { done.push(updating ? 'Schedule updated' : 'Schedule created'); });
     }
-    fetch(url, {
+    saved.then(function() {
+        return applyTags(tags, data.container_name);
+    }).then(function(result) {
+        if (result.applied.length) done.push((done.length ? 'tags' : 'Tags') + ' applied: ' + result.applied.join(', '));
+        // Keep the form only if nothing was saved: sending it again would
+        // create a second schedule.
+        if (done.length) {
+            showToast(done.join('; '));
+            document.getElementById('schedule-dialog').close();
+            htmx.trigger('#schedule-tbody', 'refreshList');
+        }
+        result.failed.forEach(function(msg) { showToast(msg, 'error'); });
+    }).catch(function(err) {
+        showToast(err.message, 'error');
+    }).then(function() {
+        button.disabled = false;
+    });
+});
+
+function sendJSON(method, url, data) {
+    return fetch(url, {
         method: method,
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(data)
     }).then(function(r) {
-        if (r.ok) {
-            showToast(editingScheduleId ? 'Schedule updated' : 'Schedule created');
-            editingScheduleId = null;
-            document.getElementById('schedule-submit-btn').textContent = 'Create Schedule';
-            document.getElementById('schedule-dialog').close();
-            htmx.trigger('#schedule-tbody', 'refreshList');
-        } else {
-            return r.text().then(function(t) { throw new Error(t); });
-        }
-    }).catch(function(err) { showToast(err.message, 'error'); });
-});
+        if (!r.ok) return r.text().then(function(t) { throw new Error(t); });
+        return r.json();
+    });
+}
+
+// Apply tags one by one. One failing doesn't stop the others.
+function applyTags(tags, container) {
+    var result = {applied: [], failed: []};
+    return tags.reduce(function(previous, tag) {
+        return previous.then(function() {
+            return sendJSON('POST', '/api/tags/' + tag.id + '/containers', {containers: [container]});
+        }).then(function(res) {
+            // The server also answers 200 when it could not save: the
+            // container is then in neither list.
+            if (!(res.created || []).length && !(res.skipped || []).length) throw new Error('could not be saved');
+            result.applied.push(tag.name);
+        }).catch(function(err) {
+            result.failed.push('Failed to apply tag ' + tag.name + ': ' + err.message.trim());
+        });
+    }, Promise.resolve()).then(function() { return result; });
+}
 
 // Stack mode: submit
 document.getElementById('stack-form').addEventListener('submit', function(e) {

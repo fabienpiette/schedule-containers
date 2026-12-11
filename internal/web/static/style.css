@@ -751,6 +751,20 @@ dialog.dialog-card::backdrop { background: rgba(0, 0, 0, 0.6); }
     margin: 0;
 }
 
+/* Tags to apply, in the New Schedule dialog */
+.tag-picker { display: grid; gap: 0.5rem; }
+.tag-picker[hidden] { display: none; }
+.tag-picker-label { font-weight: 500; }
+.tag-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    max-height: 8rem;
+    overflow-y: auto;
+}
+.tag-options:empty { display: none; }
+.tag-options .check-label { overflow-wrap: anywhere; }
+
 .mode-toggle {
     display: flex;
     border: 1px solid var(--border);
