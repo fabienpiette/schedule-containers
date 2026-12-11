@@ -226,8 +226,29 @@
             if(evt.detail&&evt.detail.xhr){
                 var msg=evt.detail.xhr.getResponseHeader('X-Toast-Message');
                 if(msg)showToast(decodeURIComponent(msg),evt.detail.xhr.status>=400?'error':'success');
+                else if(!evt.detail.successful)showRequestError(evt.detail.xhr);
             }
         });
+        // htmx does nothing visible when a request fails, so say why here. The
+        // server's own errors are plain text; anything else (a proxy's error
+        // page, say) is not meant for the user.
+        function showRequestError(xhr){
+            if(xhr.status===401)return; // on its way to the login page
+            var msg='Something went wrong. Please try again.';
+            if(xhr.status===0)msg='Could not reach the server';
+            else if(/^text\/plain/.test(xhr.getResponseHeader('Content-Type')||'')&&xhr.responseText.trim()){
+                msg=xhr.responseText.trim();
+                msg=msg.charAt(0).toUpperCase()+msg.slice(1);
+            }
+            showToast(msg,'error');
+        }
+        // Delete something, then reload its list. Without swap 'none' htmx puts
+        // the empty answer in place of the whole page.
+        function deleteItem(url,list){
+            htmx.ajax('DELETE',url,{swap:'none'}).then(function(){
+                htmx.trigger(list,'refreshList');
+            },function(){}); // no connection: already reported above
+        }
     </script>
     {{template "scripts" .}}
 </body>

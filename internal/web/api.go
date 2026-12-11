@@ -1108,7 +1108,7 @@ func (s *Server) apiDeleteStack(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "failed to delete stack", http.StatusInternalServerError)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	s.respondNoContent(w, r, "Stack%20deleted")
 }
 
 func (s *Server) apiToggleStack(w http.ResponseWriter, r *http.Request) {
