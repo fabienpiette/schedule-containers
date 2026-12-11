@@ -34,7 +34,7 @@
     <td class="cell-actions">
         <button class="act-btn" title="{{if .Enabled}}Disable{{else}}Enable{{end}}" hx-post="/api/schedules/{{.ID}}/toggle" hx-target="#schedule-{{.ID}}" hx-swap="outerHTML">{{if .Enabled}}Disable{{else}}Enable{{end}}</button>
         <button class="act-btn" title="Edit" onclick="editSchedule('{{.ID}}')">Edit</button>
-        <button class="act-btn act-danger" title="Delete" onclick="showConfirm('Delete Schedule','Remove schedule for {{.DisplayName}}?',function(){htmx.ajax('DELETE','/api/schedules/{{.ID}}').then(function(){htmx.trigger('#schedule-tbody','refreshList')})})">Delete</button>
+        <button class="act-btn act-danger" title="Delete" onclick="showConfirm('Delete Schedule','Remove schedule for {{.DisplayName}}?',function(){deleteItem('/api/schedules/{{.ID}}','#schedule-tbody')})">Delete</button>
     </td>
 </tr>
 {{end}}
@@ -53,7 +53,7 @@
     <td class="cell-actions">
         <button class="act-btn" title="{{if .Enabled}}Disable{{else}}Enable{{end}}" hx-post="/api/tags/{{.ID}}/toggle" hx-target="#tag-{{.ID}}" hx-swap="outerHTML">{{if .Enabled}}Disable{{else}}Enable{{end}}</button>
         <button class="act-btn" title="Edit" onclick="editTag('{{.ID}}')">Edit</button>
-        <button class="act-btn act-danger" title="Delete" onclick="showConfirm('Delete Tag','Remove tag {{.Name}} and its schedules?',function(){htmx.ajax('DELETE','/api/tags/{{.ID}}').then(function(){htmx.trigger('#tag-tbody','refreshList')})})">Delete</button>
+        <button class="act-btn act-danger" title="Delete" onclick="showConfirm('Delete Tag','Remove tag {{.Name}} and its schedules?',function(){deleteItem('/api/tags/{{.ID}}','#tag-tbody')})">Delete</button>
     </td>
 </tr>
 {{end}}
@@ -177,7 +177,7 @@
     <td class="cell-actions">
         <button class="act-btn" title="{{if .Enabled}}Disable{{else}}Enable{{end}}" hx-post="/api/stacks/{{.ID}}/toggle" hx-target="#stack-{{.ID}}" hx-swap="outerHTML">{{if .Enabled}}Disable{{else}}Enable{{end}}</button>
         <button class="act-btn" title="Edit" onclick="editStack('{{.ID}}')">Edit</button>
-        <button class="act-btn act-danger" title="Delete" onclick="showConfirm('Delete Stack','Delete stack schedule for \'{{.Name}}\'?',function(){htmx.ajax('DELETE','/api/stacks/{{.ID}}').then(function(){htmx.trigger('#stack-tbody','refreshList')})})">Delete</button>
+        <button class="act-btn act-danger" title="Delete" onclick="showConfirm('Delete Stack','Delete stack schedule for \'{{.Name}}\'?',function(){deleteItem('/api/stacks/{{.ID}}','#stack-tbody')})">Delete</button>
     </td>
 </tr>
 {{end}}
@@ -198,7 +198,7 @@
     <td class="muted">{{.Description}}</td>
     <td class="cell-actions">
         {{if eq .Category "Custom"}}
-        <button class="act-btn act-danger" title="Delete" onclick="showConfirm('Delete Preset','Delete preset \'{{.Label}}\'?',function(){htmx.ajax('DELETE','/api/presets/{{.ID}}').then(function(){htmx.trigger('#preset-tbody','refreshList')})})">Delete</button>
+        <button class="act-btn act-danger" title="Delete" onclick="showConfirm('Delete Preset','Delete preset \'{{.Label}}\'?',function(){deleteItem('/api/presets/{{.ID}}','#preset-tbody')})">Delete</button>
         {{else}}
         <span class="muted">Embedded</span>
         {{end}}

@@ -65,6 +65,7 @@ function openCreateUser() {
             panel.hidden = true;
             return;
         }
+        evt.stopPropagation(); // shown here, so no toast as well
         error.textContent = evt.detail.xhr.status === 422
             ? evt.detail.xhr.responseText
             : 'Could not create the user. Please try again.';

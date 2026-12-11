@@ -93,7 +93,7 @@ func TestPresetTbodyRenders(t *testing.T) {
 	if !strings.Contains(out, "0 8 * * 1-5") {
 		t.Errorf("preset-tbody missing custom preset expression")
 	}
-	if !strings.Contains(out, "htmx.trigger('#preset-tbody','refreshList')") {
+	if !strings.Contains(out, "deleteItem('/api/presets/p1','#preset-tbody')") {
 		t.Errorf("custom preset delete should trigger a tbody refresh")
 	}
 	// Embedded (non-Custom) presets must not be deletable.
