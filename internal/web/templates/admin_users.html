@@ -1,11 +1,11 @@
 {{define "content"}}
 <div class="page-header">
     <h2>Users</h2>
-    <button class="btn-primary btn-sm" onclick="document.getElementById('create-user-form').hidden=false">Add User</button>
+    <button class="btn-primary btn-sm" onclick="openCreateUser()">Add User</button>
 </div>
 
 <div id="create-user-form" hidden style="margin-bottom:1.5rem;padding:1rem;background:var(--bg-surface);border:1px solid var(--border);border-radius:6px;">
-    <form hx-post="/admin/users" hx-target="#users-table" hx-swap="outerHTML" onsubmit="this.closest('[hidden]').hidden=true">
+    <form hx-post="/admin/users" hx-target="#users-table" hx-swap="outerHTML" hx-disabled-elt="find button">
         <div class="user-form-grid">
             <div>
                 <label style="font-size:0.75rem;color:var(--text-secondary)">Username</label>
@@ -25,7 +25,7 @@
             </div>
             <button class="btn-primary btn-sm" type="submit">Create</button>
         </div>
-        {{if .Error}}<p style="color:var(--danger);font-size:0.875rem;margin-top:0.5rem">{{.Error}}</p>{{end}}
+        <p id="create-user-error" role="alert" style="color:var(--danger);font-size:0.875rem;margin:0.5rem 0 0;" hidden></p>
     </form>
 </div>
 
@@ -47,6 +47,30 @@
 </div>
 
 <script>
+function openCreateUser() {
+    const panel = document.getElementById('create-user-form');
+    panel.hidden = false;
+    panel.querySelector('[name=username]').focus();
+}
+(function () {
+    const panel = document.getElementById('create-user-form');
+    const form = panel.querySelector('form');
+    const error = document.getElementById('create-user-error');
+    // Close only once the server has accepted the user. A refused one (422)
+    // comes with the reason; anything else gets a general message.
+    form.addEventListener('htmx:afterRequest', function (evt) {
+        if (evt.detail.successful) {
+            form.reset();
+            error.hidden = true;
+            panel.hidden = true;
+            return;
+        }
+        error.textContent = evt.detail.xhr.status === 422
+            ? evt.detail.xhr.responseText
+            : 'Could not create the user. Please try again.';
+        error.hidden = false;
+    });
+})();
 let linkTargetId = '';
 function openLinkModal(targetId) {
     linkTargetId = targetId;
