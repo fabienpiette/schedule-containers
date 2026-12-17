@@ -129,6 +129,32 @@ func buildTagCache(tags []models.Tag) map[string]string {
 	return cache
 }
 
+// countScheduledStates counts running and stopped containers that a schedule
+// covers, either by their own schedule or through their compose stack's.
+// Disabled schedules count too: the strip shows what is scheduled, not what
+// will fire.
+func countScheduledStates(containers []models.Container, schedules []models.Schedule, stacks []models.Stack) (running, stopped int) {
+	scheduled := make(map[string]bool, len(schedules))
+	for _, sched := range schedules {
+		scheduled[sched.ContainerName] = true
+	}
+	stackScheduled := make(map[string]bool, len(stacks))
+	for _, st := range stacks {
+		stackScheduled[st.Name] = true
+	}
+	for _, c := range containers {
+		if !scheduled[c.Name] && (c.StackName == "" || !stackScheduled[c.StackName]) {
+			continue
+		}
+		if c.State == "running" {
+			running++
+		} else {
+			stopped++
+		}
+	}
+	return running, stopped
+}
+
 func buildStackNameSet(stacks []models.Stack) map[string]bool {
 	set := make(map[string]bool, len(stacks))
 	for _, st := range stacks {
@@ -263,20 +289,7 @@ func (s *Server) handleSchedulesNew(w http.ResponseWriter, r *http.Request) {
 	}
 	slices.SortFunc(stackViews, func(a, b StackView) int { return cmp.Compare(a.Name, b.Name) })
 
-	scheduledNames := make(map[string]bool, len(schedules))
-	for _, sched := range schedules {
-		scheduledNames[sched.ContainerName] = true
-	}
-	runningCount, stoppedCount := 0, 0
-	for _, c := range containers {
-		if scheduledNames[c.Name] {
-			if c.State == "running" {
-				runningCount++
-			} else {
-				stoppedCount++
-			}
-		}
-	}
+	runningCount, stoppedCount := countScheduledStates(containers, schedules, stacks)
 
 	mode := r.URL.Query().Get("mode")
 
